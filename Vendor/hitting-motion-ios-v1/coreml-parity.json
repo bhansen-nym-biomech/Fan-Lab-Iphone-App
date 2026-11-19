@@ -1,0 +1,75 @@
+{
+  "status": "passed",
+  "checkpoint_step": 134417,
+  "checkpoint_sha256": "6b11df3a7272dddafdb6673ee5d24e444d4900bdad626088f496a770e8ad7885",
+  "conversion": {
+    "coremltools": "9.0",
+    "torch": "2.6.0",
+    "minimum_deployment_target": "iOS18",
+    "compute_precision": "float32",
+    "input_frames": 128,
+    "output_frames": 512,
+    "flexible_bounded_shapes": true,
+    "trace_max_abs": 0.0,
+    "model_path": "temp-reports/hitting-motion-reconstruction/ios-handoff-2026-11-09/hitting-motion-ios-v1/HittingMotion.mlpackage"
+  },
+  "short": {
+    "fixture": "temp-reports/hitting-motion-reconstruction/ios-handoff-2026-11-09/hitting-motion-ios-v1/example-input.json",
+    "input_frames": 121,
+    "query_frames": 481,
+    "model_input_frames": 121,
+    "model_query_frames": 481,
+    "torch_cpu_seconds": 0.011242041015066206,
+    "checks": [
+      {
+        "compute_units": "ComputeUnit.CPU_ONLY",
+        "physical_max_abs": 1.1324882507324219e-06,
+        "physical_mean_abs": 1.0160997732100441e-07,
+        "embedding_max_abs": 4.76837158203125e-07,
+        "latency_median_seconds": 0.018154709017835557,
+        "finite": true
+      },
+      {
+        "compute_units": "ComputeUnit.CPU_AND_GPU",
+        "physical_max_abs": 1.1324882507324219e-06,
+        "physical_mean_abs": 1.0160997732100441e-07,
+        "embedding_max_abs": 4.76837158203125e-07,
+        "latency_median_seconds": 0.018049416015855968,
+        "finite": true
+      }
+    ],
+    "tolerance_physical_max_abs": 0.001,
+    "tolerance_embedding_max_abs": 0.001,
+    "status": "passed"
+  },
+  "long": {
+    "fixture": "temp-reports/hitting-motion-reconstruction/ios-handoff-2026-11-09/hitting-motion-ios-v1/example-long.json",
+    "input_frames": 576,
+    "query_frames": 2301,
+    "model_input_frames": 576,
+    "model_query_frames": 2301,
+    "torch_cpu_seconds": 0.046503165969625115,
+    "checks": [
+      {
+        "compute_units": "ComputeUnit.CPU_ONLY",
+        "physical_max_abs": 1.430511474609375e-06,
+        "physical_mean_abs": 1.1332660676544037e-07,
+        "embedding_max_abs": 4.76837158203125e-07,
+        "latency_median_seconds": 0.08461962500587106,
+        "finite": true
+      },
+      {
+        "compute_units": "ComputeUnit.CPU_AND_GPU",
+        "physical_max_abs": 1.430511474609375e-06,
+        "physical_mean_abs": 1.1332660676544037e-07,
+        "embedding_max_abs": 4.76837158203125e-07,
+        "latency_median_seconds": 0.0806339590344578,
+        "finite": true
+      }
+    ],
+    "tolerance_physical_max_abs": 0.001,
+    "tolerance_embedding_max_abs": 0.001,
+    "status": "passed"
+  },
+  "scope": "macOS CPU_ONLY and CPU_AND_GPU; actual iPhone not tested"
+}

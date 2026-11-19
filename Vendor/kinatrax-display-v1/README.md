@@ -1,0 +1,21 @@
+# Genuine KinaTrax display geometry
+
+Source: StrikeUI/react-apps-medical-wearable/src/strike/shared/components/3dworld/features/skeleton/assets/model3.meshopt.glb
+
+Source SHA256: `66ae29e7f9538b5c0ab62eff59d051272690953f848d4012f2f195dd2048cc65` (7,772,332 bytes).
+
+This is the current shared renderer asset, not the different `public/model3.glb` re-export or the Metsman rig. The asset contains 27 independent meshes and no skin or animation hierarchy. `scripts/export_kinatrax_display.mjs` uses the source project's installed Three.js GLTFLoader and Meshopt decoder to preserve each decoded position, normal and triangle index. No geometry is simplified, synthesized, or rescaled during export. The manifest records mesh counts, bounds and payload hashes.
+
+`KinaTraxDisplay.swift` ports the 18 body mesh mappings, midpoint/weighted placement, scale constants, and hidden-node rules from `kinatrax/model/motion/kinatraxFrameValidity.js` and `kinatraxFrameUpdater.js`. The existing bat renderer remains separate. The source renderer replaces the asset's default node rotations; native rendering likewise does not add those default quarter-turns. World coordinates are converted on the left by `(x,y,z) -> (x,z,-y)`; local mesh axes are not conjugated or reflected.
+
+Motion still comes from the single-camera prediction. Its raw basis coefficients are not guaranteed orthonormal and remain unchanged in saved output. For mesh display only, the port explicitly reproduces the original renderer's Three.js XYZ Euler extraction and reconstructs that display orientation. This is neither a direct raw-matrix-to-quaternion cast nor a silent orthogonalization of model output. The five independent Three.js reference cases in `FanLabTests/Fixtures/kinatrax-display-reference.json` include real, non-orthonormal phone predictions. They test conversion consistency, not physical joint-rotation accuracy.
+
+The material is a native neutral bone display material; mesh geometry and source placement rules are preserved. Generated/displayed anatomy is not a new measured landmark set: the input/output model remains the same 26 joints.
+
+The final build-6 display adapts the native fixed pelvis sizes to the normalized model output. A stable clip-wide body span (median shoulder-midpoint to hip-midpoint distance plus mean hip-knee-ankle chain length) divided by the native reference median 1.4470078 multiplies all four fixed-scale parts uniformly. That reference comes from 14 native CBMA clips/five athletes; it is an approximate visual-size convention, not recovered metric body size. Length-driven mesh scales and placement weights are unchanged.
+
+The Hips mesh is hidden for helper separation at or below 1% of this stable body span. Hips/JointSpine positions coincide exactly in those native clips, while small differences in phone predictions previously made the otherwise hidden mesh appear. This is an explicit display noise floor, not a source confidence threshold. The underlying positions and bases remain untouched. See `validation/motion6-pelvis-lighting/independent-README.md`, the sizing report and matching before/after views.
+
+For inferred poses, build 6 adds an explicit display-only correction after source Euler conversion and field-to-scene rotation. Native calibration across 14 CBMA clips (7,613 frames) found local axis `(0,0,1)` for Spine and both forearms, and `(0,-sin(5°),cos(5°))` for upper arms, thighs and shins. Those nine axes are rotated to the corresponding predicted proximal-to-distal direction by the shortest arc. Corrections at or below 0.1° are skipped. The antiparallel case deterministically preserves a transverse source axis. Head, wrists, ankles and pelvis helpers are excluded.
+
+This corrects a display error that can become large when Euler angles are extracted from nonorthogonal inferred bases. It leaves placement, scale, raw points, raw bases and timestamps intact. It does not correct predicted limb lengths, joint locations, anatomy, camera viewpoint or motion timing. Four independent phone regression cases and nine native controls provide complete expected transforms in `FanLabTests/Fixtures/bone-alignment-reference.json`; their row-major source artifact and independent Rodrigues generator are archived in `validation/motion6-alignment/independent-*`.

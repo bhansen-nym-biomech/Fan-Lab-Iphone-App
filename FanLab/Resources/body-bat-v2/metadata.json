@@ -1,0 +1,294 @@
+{
+  "status": "completed",
+  "checkpoint_step": 199624,
+  "checkpoint_sha256": "aa1dddf17da92464eccfa198abbc49fe06b750a5929a1d9d7f6dffdd5ae2b74e",
+  "checkpoint_receipt": {
+    "sha256": "aa1dddf17da92464eccfa198abbc49fe06b750a5929a1d9d7f6dffdd5ae2b74e",
+    "step": 199624,
+    "active_seconds": 11883.111205416848,
+    "slot": "best",
+    "bytes": 134817967,
+    "wall_time": 1794279301.0482821
+  },
+  "final_step": 227827,
+  "selection_rule": "equal clean/corrupt standard-view composite; all 200 development swings",
+  "selected_development": {
+    "summary": {
+      "standard_clean": {
+        "objective": 0.5260051725059748,
+        "body_position_standardized_mse": 0.11200352258980274,
+        "body_basis_standardized_mse": 0.1569783977419138,
+        "bat_position_standardized_mse": 0.11468776474706828,
+        "bat_basis_standardized_mse": 0.3957983625680208,
+        "body_velocity_standardized_mse": 0.19324499841779472,
+        "bat_velocity_standardized_mse": 0.098243290130049,
+        "body_position_mean_distance": 0.04164520683698356,
+        "body_basis_coefficient_rmse": 0.12009129911661148,
+        "bat_position_mean_distance": 0.08112244302406907,
+        "bat_basis_coefficient_rmse": 0.2901920773088932,
+        "body_velocity_mean_distance_per_second": 0.3488605719804764,
+        "bat_velocity_mean_distance_per_second": 1.0851739913225174,
+        "knob_mean_distance": 0.0626648285239935,
+        "tip_mean_distance": 0.09958005707710982
+      },
+      "standard_corrupt": {
+        "objective": 0.5331470305472612,
+        "body_position_standardized_mse": 0.11294924448244274,
+        "body_basis_standardized_mse": 0.1582106102630496,
+        "bat_position_standardized_mse": 0.11592230302281678,
+        "bat_basis_standardized_mse": 0.4044626984745264,
+        "body_velocity_standardized_mse": 0.19434942442923783,
+        "bat_velocity_standardized_mse": 0.09924507757648826,
+        "body_position_mean_distance": 0.04182088986970484,
+        "body_basis_coefficient_rmse": 0.1206341303139925,
+        "bat_position_mean_distance": 0.08191877359524369,
+        "bat_basis_coefficient_rmse": 0.2934115917980671,
+        "body_velocity_mean_distance_per_second": 0.3497824214398861,
+        "bat_velocity_mean_distance_per_second": 1.0905218937993049,
+        "knob_mean_distance": 0.06305853230878711,
+        "tip_mean_distance": 0.10077901553362607
+      },
+      "unseen_clean": {
+        "objective": 0.5272705778293312,
+        "body_position_standardized_mse": 0.11215713863028214,
+        "body_basis_standardized_mse": 0.1568137527629733,
+        "bat_position_standardized_mse": 0.1153591983905062,
+        "bat_basis_standardized_mse": 0.39767553327605126,
+        "body_velocity_standardized_mse": 0.19357728758826853,
+        "bat_velocity_standardized_mse": 0.098317622221075,
+        "body_position_mean_distance": 0.0416725118085742,
+        "body_basis_coefficient_rmse": 0.12001991009339691,
+        "bat_position_mean_distance": 0.08132262093480676,
+        "bat_basis_coefficient_rmse": 0.29088287061080337,
+        "body_velocity_mean_distance_per_second": 0.3491313548013568,
+        "bat_velocity_mean_distance_per_second": 1.08588004976511,
+        "knob_mean_distance": 0.06258247180143371,
+        "tip_mean_distance": 0.10006277008447796
+      },
+      "unseen_corrupt": {
+        "objective": 0.5306892563216388,
+        "body_position_standardized_mse": 0.11298727273009718,
+        "body_basis_standardized_mse": 0.15785481362603604,
+        "bat_position_standardized_mse": 0.11685087764402852,
+        "bat_basis_standardized_mse": 0.3992473505623639,
+        "body_velocity_standardized_mse": 0.1949526699911803,
+        "bat_velocity_standardized_mse": 0.09932978451251984,
+        "body_position_mean_distance": 0.041863462207838896,
+        "body_basis_coefficient_rmse": 0.12043667101301253,
+        "bat_position_mean_distance": 0.08198690908495337,
+        "bat_basis_coefficient_rmse": 0.29138061199337245,
+        "body_velocity_mean_distance_per_second": 0.350177765339613,
+        "bat_velocity_mean_distance_per_second": 1.090673036277294,
+        "knob_mean_distance": 0.06307812795275822,
+        "tip_mean_distance": 0.10089568986557423
+      }
+    },
+    "counts": {
+      "standard_clean": 200,
+      "standard_corrupt": 200,
+      "unseen_clean": 800,
+      "unseen_corrupt": 800
+    },
+    "selection_loss": 0.529576101526618
+  },
+  "architecture": {
+    "parameters": 11226960,
+    "embedding": 512,
+    "input_channels": 39,
+    "output_channels": 336,
+    "encoder_blocks": 2,
+    "decoder_blocks": 2
+  },
+  "training": {
+    "hitters": 640,
+    "swings": 6400,
+    "years": {
+      "2023": 1400,
+      "2024": 993,
+      "2025": 2426,
+      "2026": 1581
+    },
+    "config": {
+      "version": "bat-aug-v1",
+      "seed": 2026110913,
+      "batch_size": 2,
+      "learning_rate": 0.0001,
+      "default_active_hours": 4.0,
+      "closing_reserve_seconds": 600,
+      "checkpoint_seconds": 120,
+      "heartbeat_seconds": 30,
+      "first_evaluation_seconds": 60,
+      "evaluation_seconds": 600,
+      "unseen_evaluation_seconds": 1800,
+      "min_free_bytes": 53687091200,
+      "checkpoint_limit_bytes": 2147483648,
+      "augmentation": {
+        "families": [
+          "dropout",
+          "jump",
+          "swap",
+          "stick",
+          "drift",
+          "bat_dropout",
+          "bat_displacement"
+        ],
+        "probabilities": [
+          0.25,
+          0.2,
+          0.15,
+          0.1,
+          0.1,
+          0.1,
+          0.1
+        ],
+        "regions": {
+          "dropout": [
+            "left_arm",
+            "right_arm",
+            "left_leg",
+            "right_leg",
+            "left_wrist",
+            "right_wrist",
+            "left_ankle",
+            "right_ankle"
+          ],
+          "jump": [
+            "left_arm",
+            "right_arm",
+            "left_leg",
+            "right_leg",
+            "wrists",
+            "ankles"
+          ],
+          "swap": [
+            "arms",
+            "legs",
+            "wrists",
+            "ankles"
+          ],
+          "stick": [
+            "left_arm",
+            "right_arm",
+            "left_leg",
+            "right_leg"
+          ],
+          "drift": [
+            "left_arm",
+            "right_arm",
+            "left_leg",
+            "right_leg"
+          ],
+          "bat_dropout": [
+            "bat_tip"
+          ],
+          "bat_displacement": [
+            "bat_tip"
+          ]
+        },
+        "strengths_torso": [
+          0.18,
+          0.35,
+          0.7
+        ],
+        "strength_probabilities": [
+          0.5,
+          0.4,
+          0.1
+        ],
+        "durations_ms": {
+          "dropout": [
+            80,
+            160,
+            320
+          ],
+          "jump": [
+            60,
+            120,
+            240
+          ],
+          "swap": [
+            80,
+            160,
+            240
+          ],
+          "stick": [
+            120,
+            240,
+            480
+          ],
+          "drift": [
+            120,
+            240,
+            480
+          ],
+          "bat_dropout": [
+            80,
+            160,
+            320
+          ],
+          "bat_displacement": [
+            60,
+            120,
+            240
+          ]
+        },
+        "coordinate_space": "canonical_body_normalized_2d",
+        "qualification": "Designed stress distribution, not measured detector prevalence; stick/drift and bat severities are synthetic."
+      },
+      "initialization": "fresh seeded initialization; inherited architecture with 39/336 heads; no checkpoint transfer",
+      "selection": "50% full clean development + 50% frozen corrupt development composite, standard view",
+      "active_clock": "macOS mach_absolute_time excludes system sleep; persisted across explicit pause/resume"
+    },
+    "calibration": {
+      "body_velocity_rms": 0.626706766063804,
+      "bat_velocity_rms": 3.0361080709154535,
+      "weights": {
+        "body_position": 1.0,
+        "body_basis": 1.0,
+        "bat_position": 0.5,
+        "bat_basis": 0.5,
+        "body_velocity": 0.004236027776851741,
+        "bat_velocity": 0.009787911119136282
+      },
+      "fit_partition": "train",
+      "sample_rule": "32 distinct training hitters; 16 per swing side; pitch-ID order",
+      "basis_contract": "raw exported coefficients, no rotation normalization; no basis-velocity term",
+      "velocity_rule": "each velocity term initially contributes 10% of its weighted position term, capped at weight 0.1",
+      "initial_components": {
+        "body_position": 1.4496060442179441,
+        "body_basis": 1.4275514334440231,
+        "bat_position": 1.378203645348549,
+        "bat_basis": 1.3834595084190369,
+        "body_velocity": 34.22088146209717,
+        "bat_velocity": 7.040335923433304
+      }
+    }
+  },
+  "development": {
+    "hitters": 20,
+    "swings": 200,
+    "years": {
+      "2025": 200
+    }
+  },
+  "reserved": {
+    "hitters": 20,
+    "swings": 200,
+    "payloads_opened": 0,
+    "final_test": "not performed"
+  },
+  "source_hashes": {
+    "manifest": "0e2caa95b387eb6a7c98e3796e1f1edf625f39e0be322fbc48c5de32920f4165",
+    "scaler": "d9a2b3c479a4bc838a2a5f0e9c1d38952a8ebaa90a7e9f0efca69f214a8b9e5c",
+    "run_config": "4a8efeaea41eebc929a2e1bfcb21bedd92e85cff74eb297d68af90b95ececf5d",
+    "model_code": "7f3aa97ab0fa52f704104ad3151228fcc4940af34623c23d2439843a17335863",
+    "block_code": "6316d4bd8a5c2bb5421d40e80f234a047e8bdfc102ac84ba8b50eaadf73fe63a",
+    "selected_development_replay": "6aa29324e6f7b5793807cdd93162de0e3751f3cdc65a5e7dfd48d2a1a3a80305",
+    "closure_receipt": "89fca6ef0b886b0ea6c7fd22793ab81eb18ccf8a46f3fdd8f9cf3aceba13c5bd"
+  },
+  "deployment": {
+    "iPhone_runtime": "untested",
+    "real_video_accuracy": "untested",
+    "streaming": "not supported; whole-sequence encoder"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "coremltools": "9.0",
+  "torch": "2.6.0",
+  "minimum_deployment_target": "iOS18",
+  "compute_precision": "float32",
+  "input_frames": 128,
+  "output_frames": 512,
+  "flexible_bounded_shapes": true,
+  "trace_max_abs": 0.0,
+  "model_path": "temp-reports/hitting-motion-reconstruction/ios-bat-handoff-2026-11-09/hitting-body-bat-ios-v2/HittingBatMotion.mlpackage"
+}

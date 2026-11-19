@@ -1,0 +1,279 @@
+{
+  "version": "hitting-ios-handoff-v1",
+  "checkpoint": {
+    "source_checkpoint_step": 134417,
+    "source_checkpoint_sha256": "6b11df3a7272dddafdb6673ee5d24e444d4900bdad626088f496a770e8ad7885",
+    "model_weights_sha256": "6167e397ef67fd7839ac448b467dc3dc1086b97d5def94299a4c85bd409a86c3",
+    "selection_criterion": "full position+basis+weighted velocity objective over all 200 standard-view development swings; eight-swing score diagnostic only"
+  },
+  "input": {
+    "landmark_schema": {
+      "version": "hitting-input12-ankles-v2",
+      "count": 12,
+      "names": [
+        "left_shoulder",
+        "right_shoulder",
+        "left_elbow",
+        "right_elbow",
+        "left_wrist",
+        "right_wrist",
+        "left_hip",
+        "right_hip",
+        "left_knee",
+        "right_knee",
+        "left_ankle",
+        "right_ankle"
+      ],
+      "source_joints": [
+        "LeftUpperArm",
+        "RightUpperArm",
+        "LeftForearm",
+        "RightForearm",
+        "LeftWrist",
+        "RightWrist",
+        "LeftThigh",
+        "RightThigh",
+        "LeftShin",
+        "RightShin",
+        "LeftAnkle",
+        "RightAnkle"
+      ],
+      "indices": [
+        7,
+        12,
+        8,
+        13,
+        9,
+        14,
+        17,
+        22,
+        18,
+        23,
+        19,
+        24
+      ],
+      "edges": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          0,
+          6
+        ],
+        [
+          1,
+          7
+        ],
+        [
+          6,
+          7
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          7,
+          9
+        ],
+        [
+          9,
+          11
+        ]
+      ],
+      "detector_landmark_ids": [
+        [
+          11
+        ],
+        [
+          12
+        ],
+        [
+          13
+        ],
+        [
+          14
+        ],
+        [
+          15
+        ],
+        [
+          16
+        ],
+        [
+          23
+        ],
+        [
+          24
+        ],
+        [
+          25
+        ],
+        [
+          26
+        ],
+        [
+          27
+        ],
+        [
+          28
+        ]
+      ],
+      "definition": {
+        "toes": "Excluded from input by final user decision; full body targets retain feet.",
+        "head": "Excluded from input by user decision: helmets make head/ear tracking unreliable. Head remains in full 3D targets only.",
+        "hands": "Existing wrists only; no extra hand or finger landmarks"
+      }
+    },
+    "xy": {
+      "shape": "[T,12,2]",
+      "dtype": "float32",
+      "units": "normalized image coordinates, x right/y down, each in [0,1]"
+    },
+    "valid": {
+      "shape": "[T,12]",
+      "dtype": "bool",
+      "meaning": "binary detector availability; not visibility/presence scores"
+    },
+    "time_seconds": {
+      "shape": "[T]",
+      "dtype": "float32",
+      "meaning": "strictly increasing presentation timestamps; subtract first timestamp"
+    },
+    "side": "per-swing batting side L or R; switch hitters require this swing, not a player default",
+    "frame_size": "pixel width and height of the coordinates supplied",
+    "query_time_seconds": {
+      "shape": "[Q]",
+      "dtype": "float32",
+      "meaning": "strictly increasing elapsed seconds within observed clip"
+    },
+    "model_ready_x": {
+      "shape": "[1,T,36]",
+      "dtype": "float32",
+      "layout": "24 scaled xy channels followed by 12 binary valid channels"
+    }
+  },
+  "output": {
+    "joint_order": [
+      "Hips",
+      "JointSpine",
+      "Spine",
+      "Neck",
+      "JointHead",
+      "Head",
+      "JointLeftUpperArm",
+      "LeftUpperArm",
+      "LeftForearm",
+      "LeftWrist",
+      "LeftHand",
+      "JointRightUpperArm",
+      "RightUpperArm",
+      "RightForearm",
+      "RightWrist",
+      "RightHand",
+      "JointLeftThigh",
+      "LeftThigh",
+      "LeftShin",
+      "LeftAnkle",
+      "LeftFoot",
+      "JointRightThigh",
+      "RightThigh",
+      "RightShin",
+      "RightAnkle",
+      "RightFoot"
+    ],
+    "coordinate_frame": "canonical right-handed field frame: x toward first base, y toward pitcher, z up; hips at initial source origin; body-size normalized",
+    "positions": {
+      "shape": "[Q,26,3]",
+      "dtype": "float32",
+      "units": "normalized body units"
+    },
+    "basis": {
+      "shape": "[Q,26,3,3]",
+      "dtype": "float32",
+      "meaning": "row-major native CBMA basis coefficients; finite, not necessarily orthonormal rotations"
+    },
+    "flat_layout": "first 78 position values [26,3], then 234 basis values [26,3,3] per frame",
+    "embedding": {
+      "shape": "[512]",
+      "dtype": "float32"
+    },
+    "opposite_indices": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      11,
+      12,
+      13,
+      14,
+      15,
+      6,
+      7,
+      8,
+      9,
+      10,
+      21,
+      22,
+      23,
+      24,
+      25,
+      16,
+      17,
+      18,
+      19,
+      20
+    ],
+    "left_restore": "p=mirror_world*p[opposite]; basis=mirror_world*basis[opposite]*mirror_local, both diagonal(-1,1,1)"
+  },
+  "coreml": {
+    "minimum_deployment_target": "iOS18",
+    "model_inputs": {
+      "x": "[1,T,36]",
+      "time": "[1,T]",
+      "frame": "[1,T]",
+      "query_time": "[1,Q]"
+    },
+    "model_outputs": {
+      "physical_y": "[1,Q,312]",
+      "embedding_512": "[1,512]"
+    },
+    "shape_bounds": {
+      "T": [
+        2,
+        2304
+      ],
+      "Q": [
+        1,
+        2304
+      ]
+    },
+    "compute_units_tested_on_mac": [
+      "CPU_ONLY",
+      "CPU_AND_GPU"
+    ]
+  }
+}

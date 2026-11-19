@@ -1,0 +1,827 @@
+{
+  "source": "Fan Lab standalone app, build 7 / version 0.5",
+  "importedOn": "2026-11-19",
+  "omitted": [
+    "Private recorded-image/video and real-pose test fixtures",
+    "Build directories, credentials, signing profiles and device identifiers",
+    "Historical validation outputs and private experiments"
+  ],
+  "files": [
+    {
+      "path": "FanLab/DetectionOverlay.swift",
+      "bytes": 6259,
+      "sha256": "bc630127d928f5fe2017985ac8b3cedaca7249a2fe774f1556f05be82cd9ea5e"
+    },
+    {
+      "path": "FanLab/CameraController.swift",
+      "bytes": 18303,
+      "sha256": "58309062aecb4dc321911fec877e948f2305ede620a89e34ec19e650ebc289b1"
+    },
+    {
+      "path": "FanLab/PoseModels.swift",
+      "bytes": 3678,
+      "sha256": "184e14a2a012dc6ecfcbb70bf74960134c07ddda441a0b10087465a619c494a4"
+    },
+    {
+      "path": "FanLab/ClipFinalizer.swift",
+      "bytes": 2142,
+      "sha256": "56fc3b2fda21f771271a53c3643b153ec804c5c5e61a8fb80ee2d6e4c8d1b85a"
+    },
+    {
+      "path": "FanLab/CaptureExposure.swift",
+      "bytes": 2774,
+      "sha256": "34c0436cbc8d68bf546b685b7976d5d8deb5a2276daa106a9547dd0277ae5aa5"
+    },
+    {
+      "path": "FanLab/MotionReconstruction.swift",
+      "bytes": 17998,
+      "sha256": "17ada45bfef96ec89b96372dc980e746e715d8bd21e072e741a7278fce8b4fac"
+    },
+    {
+      "path": "FanLab/SynchronizedReplay.swift",
+      "bytes": 15129,
+      "sha256": "072dec1fa762c7e2dec67739886f2547610a558aca9f376959e4b31b5ea23d4e"
+    },
+    {
+      "path": "FanLab/BatDetector.swift",
+      "bytes": 7603,
+      "sha256": "102df3aabb9d595b1b01de90e5092edab13bf29b3451261ec4895e4e71a5bbaf"
+    },
+    {
+      "path": "FanLab/CameraOrientation.swift",
+      "bytes": 9159,
+      "sha256": "4378d1047998148d7d1ec679723167cdb520495f595bf397e434de768502642c"
+    },
+    {
+      "path": "FanLab/BatGeometry.swift",
+      "bytes": 21052,
+      "sha256": "a02388f5d1ef4b8c53a1fca87ac2c59cce88e135ef3b7987874f51bff08c3971"
+    },
+    {
+      "path": "FanLab/SessionModel.swift",
+      "bytes": 14285,
+      "sha256": "1789eaf35add95cf27cec9079b759eb5b4b4dc741d9e998d55271d605e67956b"
+    },
+    {
+      "path": "FanLab/KinaTraxDisplay.swift",
+      "bytes": 13735,
+      "sha256": "b2ca86dc993c6b7a8415acab83e8fbf0d49fd6e225e565c9ea66f5d7826acdbd"
+    },
+    {
+      "path": "FanLab/MotionCamera.swift",
+      "bytes": 2185,
+      "sha256": "6737fbfa4824d17bcc0a8aaa407db40b43e2ecaceaf52511a9001108d0a8ad1d"
+    },
+    {
+      "path": "FanLab/BatScene.swift",
+      "bytes": 3982,
+      "sha256": "c65c9574add356478e4e559eea46a8ed212a1c57d5aa31b7fb701387a4c09a6b"
+    },
+    {
+      "path": "FanLab/FanLabApp.swift",
+      "bytes": 16635,
+      "sha256": "5c426945cd9ef0d4617a16d26dcef763985abeff69451dd3a72d160009b62562"
+    },
+    {
+      "path": "FanLab/PoseProcessor.swift",
+      "bytes": 8227,
+      "sha256": "c0e62e0c288235adee3a0371891b033b1c4251ba3fd6b2b152f64ed406167788"
+    },
+    {
+      "path": "FanLab/FixtureMovie.swift",
+      "bytes": 3064,
+      "sha256": "0d333ee5e7e79f6b452d02d7100f49391d0a8e18e25e2c036283601ac5207942"
+    },
+    {
+      "path": "FanLab/ReplayView.swift",
+      "bytes": 11253,
+      "sha256": "ae6236e652a37b0a0ca8bf618a3c5dc2a1dd6581f628f21d1408f9cbfc7b4e46"
+    },
+    {
+      "path": "FanLab/Info.plist",
+      "bytes": 1632,
+      "sha256": "1c3520e7129ba03a7c4890be16623c822030611ae2c8c4d8a801e566d567975a"
+    },
+    {
+      "path": "FanLab/BodyBatMotion.swift",
+      "bytes": 12555,
+      "sha256": "906c6a9c354031a74806c0d93ec79d1a862eb898d7ee080aad1b546b19b09bd7"
+    },
+    {
+      "path": "FanLab/MotionReplayView.swift",
+      "bytes": 31928,
+      "sha256": "9416e27506e425df22aa7ece8deafbeb6a7a1dd67ba90a38cc6333054dd89e75"
+    },
+    {
+      "path": "FanLab/Resources/body-bat-v2/metadata.json",
+      "bytes": 9895,
+      "sha256": "db34a22fe767920996060e1ad1c39cfa5bbc0035e9de5ce5a9b1232cfa938e8c"
+    },
+    {
+      "path": "FanLab/Resources/body-bat-v2/schema.json",
+      "bytes": 3246,
+      "sha256": "eedce9247c57b52ed353a738fa0f5edbaf2352a4aed917fd0c08e4874f38b68f"
+    },
+    {
+      "path": "FanLab/Resources/body-bat-v2/scaler.json",
+      "bytes": 17824,
+      "sha256": "1adf5e03ea623dcf8bd20a8d07225df93551a86123ad2f910e3bef2625949610"
+    },
+    {
+      "path": "FanLab/Assets.xcassets/Contents.json",
+      "bytes": 59,
+      "sha256": "a3393322cd7b4c1e0aa93bebe09abaa91ad891290d1225b0b5d10b5c6f216025"
+    },
+    {
+      "path": "FanLab/Assets.xcassets/AppIcon.appiconset/Contents.json",
+      "bytes": 202,
+      "sha256": "9239900ca4c37dc860feb154216409f05d906e26f2d79550e1e8e8b8db6324c7"
+    },
+    {
+      "path": "FanLab/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "bytes": 49756,
+      "sha256": "a7d0bf025adc5fa0f99ba580fe8fa4d29ee60e5cd3d725c044829a80d7474a07"
+    },
+    {
+      "path": "FanLabTests/DeviceMotionTests.swift",
+      "bytes": 3067,
+      "sha256": "9ce989aa378813b7efd30d3c1055ccb451d70d2c1c343b31001fa925a83b5f5f"
+    },
+    {
+      "path": "FanLabTests/BoneAlignmentTests.swift",
+      "bytes": 5933,
+      "sha256": "2e0207629fdaa7fb983fcbd28415ac3a8ab29b98907956815d5aa5fd1f4bab0d"
+    },
+    {
+      "path": "FanLabTests/BodyBatMotionTests.swift",
+      "bytes": 10478,
+      "sha256": "5cbdcaa8140e77dd26f5df81809b610bd9288e47738bdaf2c84d040c2b2b1ad0"
+    },
+    {
+      "path": "FanLabTests/BatGeometryTests.swift",
+      "bytes": 13061,
+      "sha256": "3d08b4ddd4e104e44aca68b8261847d3264306845c13acd2b45deead9f1485be"
+    },
+    {
+      "path": "FanLabTests/SynchronizedReplayTests.swift",
+      "bytes": 19750,
+      "sha256": "a1ed31dec3352ea6639b3ff473a09abbd4012d8c244516f07b3e71fb6c94f923"
+    },
+    {
+      "path": "FanLabTests/DetectionOverlayTests.swift",
+      "bytes": 3999,
+      "sha256": "1297adce6e53ab96911fb3f35848dd5fc06620dd2d0a87d4e8daf8583afa510f"
+    },
+    {
+      "path": "FanLabTests/HittingMotionTests.swift",
+      "bytes": 18489,
+      "sha256": "f1870f273919a91ea5cdc2903e5f1307100c8eed8ee1c76c28b79ba7b445242a"
+    },
+    {
+      "path": "FanLabTests/MotionReplayTests.swift",
+      "bytes": 5309,
+      "sha256": "33fd56a8119c6ec63936a47c490f3df6a17334e48886cfe2575bcaddf3780c1e"
+    },
+    {
+      "path": "FanLabTests/CoreTests.swift",
+      "bytes": 14259,
+      "sha256": "84ba1f1389f36f590b17174ae819c0869e33d256a74e601dd13e1f044d02fcac"
+    },
+    {
+      "path": "FanLabTests/ExposurePolicyTests.swift",
+      "bytes": 2529,
+      "sha256": "30f810979558365009b23e8b420939bea377f49a0de102bb58eb2d4bd40df1ca"
+    },
+    {
+      "path": "FanLabTests/BatDetectorTests.swift",
+      "bytes": 6594,
+      "sha256": "11e31491cf8cacc42f49250c4ee8297a69f3d29562eb79aa345d26406b196e4a"
+    },
+    {
+      "path": "FanLabTests/KinaTraxDisplayTests.swift",
+      "bytes": 6063,
+      "sha256": "8113c585ce2a3d4586a05d2a2895913533f2022f8dd08e2b194bbedbab5373c0"
+    },
+    {
+      "path": "FanLabTests/Fixtures/model-preparation-reference.json",
+      "bytes": 136640,
+      "sha256": "f7d1561f7eb7bcc6260d54f7eefdb95254db11273db7aa3169f36ed6e4ae46e6"
+    },
+    {
+      "path": "FanLabTests/Fixtures/README.md",
+      "bytes": 1510,
+      "sha256": "9fc6756ad8ad6aada4a96df93e1ac61e4bd54c8f101ce7e6c1c2b40a22803c79"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/missing-tip-preparation.json",
+      "bytes": 2372,
+      "sha256": "21b2b2417559dc472215c878d4f7c6d8035d4e8b9d953b4ae302c33851ab3d5b"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/left-embedding.f32",
+      "bytes": 2048,
+      "sha256": "cb24b2eac37158cf05fb6eed49b37653aec984025be60be8f32afe14529fb7af"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/right-physical.f32",
+      "bytes": 646464,
+      "sha256": "cc5da9ba4e62039361373f5b56a540d7bcc83f986441b1a1092fc103a422bf6b"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/long-embedding.f32",
+      "bytes": 2048,
+      "sha256": "26c33cf02a42daab113fdfa369af594ec3ebde84c3c4ba020ff27d94f22bbecd"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/missing-tip-physical.f32",
+      "bytes": 646464,
+      "sha256": "0522ad757c0047eb133935086f8114a010e0bf0cbe4dddab811e3f928b5de3ff"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/provenance.json",
+      "bytes": 1159,
+      "sha256": "bbb3f94f57f2992f978a143509c1dc26d97af60fec505951f7a883357957bfd7"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/short-embedding.f32",
+      "bytes": 2048,
+      "sha256": "1bc969941a5f3f58924a1a93f083043eb66ed916fdc5ffa778903487117ea7f1"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/long-physical.f32",
+      "bytes": 3092544,
+      "sha256": "dff9051fc4a8d86c86278148f676fe0401bc00dfb53d7aaff1dfcbfc91123107"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/right-input.json",
+      "bytes": 56750,
+      "sha256": "8dbc48b0a7f586d3472aaad74b9bbf0bb3a2705cd95cd2dc2286b4fa0f7eeb39"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/long-preparation.json",
+      "bytes": 10708,
+      "sha256": "bd00a8fe079d7e371ada5d025ab1e1b18b2c0394d26be098f15505b3daace5cf"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/missing-limb-x.f32",
+      "bytes": 18876,
+      "sha256": "15e80a7a48c873e6c9ac43b53c42eefc2216c595f74fb83e23e175c4a56c72f1"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/short-input.json",
+      "bytes": 743,
+      "sha256": "9a10399581c6d421e43f34c629b90d198989fd83ed4d14fe3fb0171120a68311"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/missing-limb-preparation.json",
+      "bytes": 2372,
+      "sha256": "21b2b2417559dc472215c878d4f7c6d8035d4e8b9d953b4ae302c33851ab3d5b"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/missing-limb-embedding.f32",
+      "bytes": 2048,
+      "sha256": "85acb80868eda4018f1a9d0f1e87bf8725df7242a64b5d928f8353e4943cae01"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/left-input.json",
+      "bytes": 57402,
+      "sha256": "94da0e2441c26dff41abaca20ad6cacc78bad5923d14a843ce3efd3bd190753b"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/short-preparation.json",
+      "bytes": 103,
+      "sha256": "ad21fc803265f5782220f628a36d4a580694776e2b2d6935aeb3a578b80fff70"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/right-preparation.json",
+      "bytes": 2372,
+      "sha256": "21b2b2417559dc472215c878d4f7c6d8035d4e8b9d953b4ae302c33851ab3d5b"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/long-x.f32",
+      "bytes": 89856,
+      "sha256": "f1c418a484825a0746c3ae6ad57e66c1ff2798c47e3b6fdce5f5e7b66472ddf3"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/long-input.json",
+      "bytes": 274892,
+      "sha256": "e5ab5803ea748ee88539e1de40f6c41160bc4e1ca1503998d756098a29e06566"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/left-x.f32",
+      "bytes": 18876,
+      "sha256": "56d17a8b205ba8093c24181d54b3488a156d7f0875fe88caab8772fbc15284cf"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/short-x.f32",
+      "bytes": 312,
+      "sha256": "ec1610f03ee5ce0491fe7c54ebd679d85d235cf9b21448fdb3bc1c4ec4a6eaa6"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/left-preparation.json",
+      "bytes": 2372,
+      "sha256": "21b2b2417559dc472215c878d4f7c6d8035d4e8b9d953b4ae302c33851ab3d5b"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/left-physical.f32",
+      "bytes": 646464,
+      "sha256": "cc5da9ba4e62039361373f5b56a540d7bcc83f986441b1a1092fc103a422bf6b"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/missing-limb-physical.f32",
+      "bytes": 646464,
+      "sha256": "57ab6895b2e0a8e535fb39b370704f398febb30f061b6710917aabbf0e3fcc90"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/short-physical.f32",
+      "bytes": 6720,
+      "sha256": "da28ba37bcbd7bc2ed126f0b853b70f86147b5de10c5a3f0caf1950615f36787"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/right-embedding.f32",
+      "bytes": 2048,
+      "sha256": "cb24b2eac37158cf05fb6eed49b37653aec984025be60be8f32afe14529fb7af"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/right-x.f32",
+      "bytes": 18876,
+      "sha256": "56d17a8b205ba8093c24181d54b3488a156d7f0875fe88caab8772fbc15284cf"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/missing-limb-input.json",
+      "bytes": 55715,
+      "sha256": "08b40185012adaea136af3245e99d49f23f035824e58c56b03549e1224a07997"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/missing-tip-x.f32",
+      "bytes": 18876,
+      "sha256": "a635e4d6be2c411ca284b451f3c2b70bc6121fc5cc0a685d4256baf9db943dde"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/missing-tip-input.json",
+      "bytes": 55333,
+      "sha256": "e4e844545328481f3d73209353b80c087d8cab8bc751e86a7a80e4aabe3f19ff"
+    },
+    {
+      "path": "FanLabTests/Fixtures/body-bat-v2-fixtures/missing-tip-embedding.f32",
+      "bytes": 2048,
+      "sha256": "76beacb9fe624405e5e540e8919219c281cd108ec8b4aa338ca4f297f101fe6f"
+    },
+    {
+      "path": "FanLabUITests/FlowTests.swift",
+      "bytes": 11177,
+      "sha256": "c8e0863be06fee5006c83ae5f128fb617093cf27c33ebc12f55f46b19bed1fb4"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/load_model.py",
+      "bytes": 1338,
+      "sha256": "7950dbc2eebbeaf9041bf3e5072079ec97796b97f2526c4548ffb11c429bbde5"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/HittingBatMotion.swift",
+      "bytes": 9319,
+      "sha256": "9ee06687435d33f1f3a452dac641eaba782dcf4b6ea16959c428aa4bd02300c3"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/requirements-conversion.txt",
+      "bytes": 44,
+      "sha256": "4c4e0284be2d87b17474a96ecb1b84eb44cca885df0d6d2f2569feb8ffa35a8e"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/preprocess.py",
+      "bytes": 3732,
+      "sha256": "9364fe0e9ef8cd5b535d3ac8fc6adcf9cf4c8251acc1e6217650ac576edddfaa"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/coreml-parity.json",
+      "bytes": 5601,
+      "sha256": "7a29d0f4ac15d5aa79b295349d1dd4a8ab0efeb4d5e45ac62fc2d33fd654da5b"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/coreml-conversion.json",
+      "bytes": 367,
+      "sha256": "779c88980979ace0cd5f4ae454e1963241f6946b0d7bdc0906d38b89263e8fd3"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/swift-parity.json",
+      "bytes": 2206,
+      "sha256": "c587dd6bb4ef416b824e391af4558bdba294d746009105eec6fae3dd857c338a"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/metadata.json",
+      "bytes": 9895,
+      "sha256": "db34a22fe767920996060e1ad1c39cfa5bbc0035e9de5ce5a9b1232cfa938e8c"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/body_preprocess.py",
+      "bytes": 4471,
+      "sha256": "685aca73a34ad00c52fc8b60338e34d1d40136598527b8f69468e267b2ec74ad"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/requirements-reference.txt",
+      "bytes": 26,
+      "sha256": "7892a6e159600da4072efedb7d917190cb3df3d6bc5e3a759ac90c16b235134f"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/model.py",
+      "bytes": 2360,
+      "sha256": "7f3aa97ab0fa52f704104ad3151228fcc4940af34623c23d2439843a17335863"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/README.md",
+      "bytes": 9344,
+      "sha256": "733acd38d1fdc3d8be2b6deb9bd1e8aaa069a63b9eee734c303669a3ddb6a670"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/export_coreml.py",
+      "bytes": 3200,
+      "sha256": "7ade02fc18397bef3c97dbd7e9ae0dc9a2c91ae003f2de80b9ee39796f5558c9"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/checksums.sha256",
+      "bytes": 3431,
+      "sha256": "b7726bb279652966ed37f4e3b0675ed35244cea7410d4fedfbff2b1049f06997"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/reference.py",
+      "bytes": 2279,
+      "sha256": "90247917519907a319388d2de54cd7bb0d39bba4159354c1c86c9ad8dfffa969"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/schema.json",
+      "bytes": 3246,
+      "sha256": "eedce9247c57b52ed353a738fa0f5edbaf2352a4aed917fd0c08e4874f38b68f"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/model-weights.pt",
+      "bytes": 44925789,
+      "sha256": "2db11e854acc2ded25348a46186d59f232ffb7a12aa9930fbefda51d1cd17e9a"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/scaler.json",
+      "bytes": 17824,
+      "sha256": "1adf5e03ea623dcf8bd20a8d07225df93551a86123ad2f910e3bef2625949610"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/benchmark_model.py",
+      "bytes": 3850,
+      "sha256": "6316d4bd8a5c2bb5421d40e80f234a047e8bdfc102ac84ba8b50eaadf73fe63a"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/reference-parity.json",
+      "bytes": 1140,
+      "sha256": "a28a9f8b6811c554ce2a33174c504859f1364513134d5a9550818d501d8f9599"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/input-contract-parity.json",
+      "bytes": 355,
+      "sha256": "f47f6d61b8c179868c6a4a3805deda26ff262aa02d9d2a7fdf95b21474356f62"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/validate_bundle.py",
+      "bytes": 7465,
+      "sha256": "9687e1b77002d89f4c62b33f04e45835e4e68cff7ad684eabeec38675b117b9c"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/fixtures.py",
+      "bytes": 1656,
+      "sha256": "5ea6e4133d8539056b08c2ed43f2332adaeef93ad4af4bd294bf18e411e3dc8b"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/SwiftSmoke.swift",
+      "bytes": 2217,
+      "sha256": "850c2e8f4bd03c7aa82b1d62a013f825a1fbf7065eeaf82fa31ed2bfcf596a0f"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/HittingBatMotion.mlpackage/Manifest.json",
+      "bytes": 617,
+      "sha256": "cf71b9d1126feddf60bdd271927c568b43cedfe8fe3cc72377b1c69ba07b740f"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/HittingBatMotion.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+      "bytes": 28194,
+      "sha256": "066ca9bdf70762c81502a9698b5129ae591cf24fe013ef29b0d36a511d65bf7c"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/HittingBatMotion.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+      "bytes": 44914944,
+      "sha256": "0be250652b1b939cb732e00c7881419d520919c1502d19fcad0c2191ea78f6fc"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/fixtures/long-expected.npz",
+      "bytes": 2874776,
+      "sha256": "afc415e9feb08112de25844bbfc47d274c80816a12917437d8bd0a59abafe612"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/fixtures/missing-tip-expected.npz",
+      "bytes": 603067,
+      "sha256": "8862953e19ac862429fa2ab7e52fb5b237a57b3b6749a375b440141492e7caa3"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/fixtures/right-expected.npz",
+      "bytes": 603330,
+      "sha256": "6e52b514aaa4c88584b66d8a3a24e68c0c170421d33b4ceef1ca16016ced4ece"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/fixtures/right-input.json",
+      "bytes": 56750,
+      "sha256": "8dbc48b0a7f586d3472aaad74b9bbf0bb3a2705cd95cd2dc2286b4fa0f7eeb39"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/fixtures/short-input.json",
+      "bytes": 743,
+      "sha256": "9a10399581c6d421e43f34c629b90d198989fd83ed4d14fe3fb0171120a68311"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/fixtures/left-input.json",
+      "bytes": 57402,
+      "sha256": "94da0e2441c26dff41abaca20ad6cacc78bad5923d14a843ce3efd3bd190753b"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/fixtures/short-expected.npz",
+      "bytes": 8670,
+      "sha256": "c58610923ba4120f8afbf2fbfaf857d23cb18bb48936528b617466e8dbdc6b38"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/fixtures/left-expected.npz",
+      "bytes": 603330,
+      "sha256": "6e52b514aaa4c88584b66d8a3a24e68c0c170421d33b4ceef1ca16016ced4ece"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/fixtures/long-input.json",
+      "bytes": 274892,
+      "sha256": "e5ab5803ea748ee88539e1de40f6c41160bc4e1ca1503998d756098a29e06566"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/fixtures/missing-limb-expected.npz",
+      "bytes": 603664,
+      "sha256": "81de7f4a5cf5599c386ab5d3f503ddcc151172fc8ec38382aa6f6dd19f06a240"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/fixtures/missing-limb-input.json",
+      "bytes": 55715,
+      "sha256": "08b40185012adaea136af3245e99d49f23f035824e58c56b03549e1224a07997"
+    },
+    {
+      "path": "Vendor/hitting-body-bat-ios-v2/fixtures/missing-tip-input.json",
+      "bytes": 55333,
+      "sha256": "e4e844545328481f3d73209353b80c087d8cab8bc751e86a7a80e4aabe3f19ff"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/parity-short.json",
+      "bytes": 967,
+      "sha256": "30bdbd7fc7b734a17023e92acbd09f88c13c75ebb522465753415e1f7dc628a7"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/requirements-conversion.txt",
+      "bytes": 44,
+      "sha256": "82e7f8a044f0c236bae2b7faa919711211754c15be233096700086854bbb4a89"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/swift-right.json",
+      "bytes": 175,
+      "sha256": "824f47dc019dd2ee48c85de2788ca4cc9132247118c934762dc0d538f35fab32"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/preprocess.py",
+      "bytes": 4471,
+      "sha256": "685aca73a34ad00c52fc8b60338e34d1d40136598527b8f69468e267b2ec74ad"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/coreml-parity.json",
+      "bytes": 2676,
+      "sha256": "0f020e4f2181693732553f4e6da6021ed835abbae5bed41588645f27fc1f52ad"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/coreml-conversion.json",
+      "bytes": 358,
+      "sha256": "f0e0cadf841bff389b27f94df1da770e9976000621ddfb0a0b74a34310dc3e80"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/swift-parity.json",
+      "bytes": 637,
+      "sha256": "fab56fe46d8f522063461347902f4b8771a56112fcd6c83bc7c4b7aedeac4f99"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/metadata.json",
+      "bytes": 2667,
+      "sha256": "1b448bb4f9e6c1af5d1180313ebb9bec0ed763553d4dd53316ed46d756f18b41"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/example-long.json",
+      "bytes": 274276,
+      "sha256": "a6f18add8558a42cc91bb9cbc8718bc5d6f843f99491e9a513a7050dc1146129"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/swift-right-output.json",
+      "bytes": 3113293,
+      "sha256": "3c4045364b4bb0133dc1d79fc5ba311efd52c9c5f8cecc8462b84b7b108e6b2d"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/requirements-reference.txt",
+      "bytes": 26,
+      "sha256": "7892a6e159600da4072efedb7d917190cb3df3d6bc5e3a759ac90c16b235134f"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/model.py",
+      "bytes": 2360,
+      "sha256": "7f3aa97ab0fa52f704104ad3151228fcc4940af34623c23d2439843a17335863"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/README.md",
+      "bytes": 10490,
+      "sha256": "d3d638f9d74a1f5aa4ed0a24bf6836e551e80b964cd1557a8053ac71ca74119a"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/export_coreml.py",
+      "bytes": 4194,
+      "sha256": "0a7d56fcf05db64b1509ceba9800386f78ac35a0a8ec3a1f09082097bceb760b"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/parity_coreml.py",
+      "bytes": 4137,
+      "sha256": "143ae7d92fb7837f377711f203f3aabe5f772e76266a5460c5311b72126d04de"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/swift-left.json",
+      "bytes": 175,
+      "sha256": "b11b49bc846f9cc6b5d1ed4510b0b0fb0acfb0013619a5b45aa4f1bd6aaab7f7"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/example-input.json",
+      "bytes": 56863,
+      "sha256": "fe36bd4013ddb9c0f44e4e06803bb654a92b6cf95f34c35d645445c9d5614de6"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/example-left.json",
+      "bytes": 56863,
+      "sha256": "c973c9de6c7709ae6dd8f619eb1cf0f2ad154fd5485c84a712d9cb6ed44356fa"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/checksums.sha256",
+      "bytes": 3136,
+      "sha256": "1285ab930f5b247cecfa3db895d4b9779012dfd66cb81e3bdae1036bf41f8c12"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/example-expected.json",
+      "bytes": 3157391,
+      "sha256": "66bd7a106af9d77072525413d118f17ae447cdd8dd8fa0778992357a8b9fd2b1"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/reference.py",
+      "bytes": 3443,
+      "sha256": "2d3b64bf12d3ce1dba757556008249357eea87cc4fc59a9dc5a1f28d0c083efc"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/schema.json",
+      "bytes": 5739,
+      "sha256": "2cb9b95212d414a6ccd00182cd10ec705059cf577d523444a1b5ff66f653c8ca"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/model-weights.pt",
+      "bytes": 44870365,
+      "sha256": "6167e397ef67fd7839ac448b467dc3dc1086b97d5def94299a4c85bd409a86c3"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/parity-long.json",
+      "bytes": 963,
+      "sha256": "020f09d51b50b55bca9997c3b49fa30d04791db9675abe337a13e00c33f38296"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/scaler.json",
+      "bytes": 16535,
+      "sha256": "b7394758d720db47b34a686eaf3197857fc3ad778575d621c66cad29a7e94b17"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/benchmark_model.py",
+      "bytes": 3850,
+      "sha256": "6316d4bd8a5c2bb5421d40e80f234a047e8bdfc102ac84ba8b50eaadf73fe63a"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/swift-left-output.json",
+      "bytes": 3115409,
+      "sha256": "5e4508bbf4b4cf596280173416b203b80f361a2b09c51067c5f2523ad357c1c8"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/HittingMotionExample.swift",
+      "bytes": 7311,
+      "sha256": "dd272d8f2ded8ebee76de795af878a4ba1b120dc413adac691dc63d998db1f09"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/make_fixture.py",
+      "bytes": 1921,
+      "sha256": "e89e9ffab1a9d37f117f278c355413a6723d640b85ffff04f4d26c59a809a6f1"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/HittingMotion.mlpackage/Manifest.json",
+      "bytes": 617,
+      "sha256": "d42b30d3eac93193bd95fdbef10306f9bc2cfb389151955498930f653c31c088"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/HittingMotion.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+      "bytes": 28216,
+      "sha256": "ce53f8397564630b34199e5e1494d10d782ac377638e2ceb87a70002d3bbe034"
+    },
+    {
+      "path": "Vendor/hitting-motion-ios-v1/HittingMotion.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+      "bytes": 44859456,
+      "sha256": "3fc33c970dd7a77862eb1f7a39389faeebd6553abffcf1c1b765e4666d3975ac"
+    },
+    {
+      "path": "Vendor/kinatrax-display-v1/KinaTraxDisplay.bin",
+      "bytes": 8095392,
+      "sha256": "29a1d0bf10e5b25645f4d2992b735c2427ac2e95ca304d87ba3e302d28b8fe30"
+    },
+    {
+      "path": "Vendor/kinatrax-display-v1/README.md",
+      "bytes": 4303,
+      "sha256": "7c1e660fc3dac99dd231861e69bf3262cedd77655a47f8bf0f95a43703ab5663"
+    },
+    {
+      "path": "Vendor/kinatrax-display-v1/KinaTraxDisplay.json",
+      "bytes": 26808,
+      "sha256": "971fd788e9b5bcbec89b0bd735ab7f3047a4ab73d8911f30ef0592c5612db8f1"
+    },
+    {
+      "path": "Vendor/bat-tracking-v1/bat-export.json",
+      "bytes": 4545,
+      "sha256": "2f30db1bc3af2add086030da29d0bc5bdde99472f395dface71c82416c3ccb64"
+    },
+    {
+      "path": "Vendor/bat-tracking-v1/BAT-LICENSE.txt",
+      "bytes": 34523,
+      "sha256": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0"
+    },
+    {
+      "path": "Vendor/bat-tracking-v1/export_and_validate.py",
+      "bytes": 15189,
+      "sha256": "6c9238514aa59240a4aa8be5e56ff6a63235a681918c45cc040294ecb10f126b"
+    },
+    {
+      "path": "Vendor/bat-tracking-v1/INTEGRATION.txt",
+      "bytes": 5720,
+      "sha256": "272aad671e7f520c752aab5f61b997c7d6ba841c49cbe88a2d78fe37ee5a7c5f"
+    },
+    {
+      "path": "Vendor/bat-tracking-v1/BatEndpoint.mlpackage/Manifest.json",
+      "bytes": 617,
+      "sha256": "f94734502c6cb7991d2ff1283afe45f8f8e19558a7178a55184c0bb02f074758"
+    },
+    {
+      "path": "Vendor/bat-tracking-v1/BatEndpoint.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+      "bytes": 162614,
+      "sha256": "6e8e907680ecaed4cf3691495eb9b61e678549a233870bfd57c51bd701658927"
+    },
+    {
+      "path": "Vendor/bat-tracking-v1/BatEndpoint.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+      "bytes": 39052736,
+      "sha256": "a345481a9a49ce71de56fbff00a70060679cba59fea3629fb2429f10652fe358"
+    },
+    {
+      "path": "scripts/prepare_body_bat_test_fixtures.py",
+      "bytes": 1587,
+      "sha256": "4623a3a1b2402287855ede8710f1b5a108c2ae2fb41ef31d69e88d85eb086edd"
+    },
+    {
+      "path": "scripts/generate_project.py",
+      "bytes": 11283,
+      "sha256": "f4406d705228723b3fd942f3336b25688b95fbcdcdde9b541a59fae2f92de792"
+    },
+    {
+      "path": "scripts/diagnose_replay_output.swift",
+      "bytes": 9182,
+      "sha256": "123d042fd000f00b6cbf6a434561d9a2915b610fc644d881305d98b03babaf0f"
+    },
+    {
+      "path": "scripts/validate_recorded_swing.swift",
+      "bytes": 13962,
+      "sha256": "e485dae4ccaaec95dee168aa1af754b27c42e1d02ac8d8253e86be1781e0f15e"
+    },
+    {
+      "path": "scripts/validate_body_bat_swing.swift",
+      "bytes": 14779,
+      "sha256": "0e828b150abc154d7664ac8fddebc1cbb3ad4b71b265cb8a94b131f0458aaf8e"
+    },
+    {
+      "path": "scripts/make_icon.swift",
+      "bytes": 1185,
+      "sha256": "94d0c2971e47fb1205bd1928f5c49e1a9869ec541127f0fac6c77b6075daa7dc"
+    },
+    {
+      "path": "scripts/export_kinatrax_display.mjs",
+      "bytes": 4142,
+      "sha256": "6e5dd76257c8fb97b957b77d880de9b8457d47f377fd697acbebea09d79a8dd1"
+    },
+    {
+      "path": "scripts/diagnose_replay_boundaries.swift",
+      "bytes": 4793,
+      "sha256": "92487480295fd5e9edf27f2724fe6b0d3a90550e82f593e944bfbb534b1fd81e"
+    }
+  ],
+  "publicCopyChanges": [
+    "Generic/configurable signing team and bundle ID",
+    "Optional private test-resource membership and explicit unavailable-fixture skips",
+    "Documented local paths for external validation tools",
+    "Excluded per-frame private bat parity results"
+  ]
+}

@@ -1,0 +1,100 @@
+Fan Lab bat endpoint Core ML export
+
+MODEL
+Source: labeler/models/bat-20261109T164108Z/model.pt (copied before export).
+Source SHA-256: 551e793cc59c9b8129b5be0dca139ec8f506127838cade2fde35ce441ecc35e6
+YOLO11s-pose, one class (bat), two ordered keypoints: TIP, then KNOB.
+No retraining. No changes to the source model, labeler, shared environment, or app.
+
+FILES
+bat-tip-knob-768.mlpackage       FP16 weights/compute conversion, Float32 output
+bat-tip-knob-768-fp32.mlpackage  FP32 reference conversion, Float32 output
+manifest.json / fp32-manifest.json: package file hashes, contract, toolchain, parity
+parity-results.json / fp32-parity-results.json: all per-frame comparisons
+parity-inputs/: exact RGB PNG pixels used by both runtimes, already letterboxed
+export_and_validate.py: executable preprocessing/decoder/export/parity reference
+
+INPUT
+Name: image. Core ML RGB image feature, fixed 768 x 768, batch 1.
+Pass 8-bit image pixels in 0..255. The graph applies scale 1/255 and zero bias.
+Do not normalize the pixels a second time. If using a BGRA CVPixelBuffer,
+ensure its pixel-format declaration matches the actual bytes; Core ML performs
+the image-feature conversion to RGB. Never pass BGR bytes marked as RGB.
+
+Apply camera/video orientation to obtain upright source pixels before resizing.
+Do not mirror the model input merely because the preview is mirrored.
+Let W,H be the dimensions of this oriented, unmirrored source image.
+gain = min(768/W, 768/H)
+newW = round(W*gain), newH = round(H*gain)
+Resize to newW x newH using bilinear interpolation, preserving aspect ratio.
+dw = 768-newW, dh = 768-newH
+left = round(dw/2-0.1), right = round(dw/2+0.1)
+top  = round(dh/2-0.1), bottom = round(dh/2+0.1)
+Pad with RGB(114,114,114). No stretch, crop, minimum-rectangle stride trimming,
+or additional Vision crop/scale. Python uses ties-to-even rounding for resize
+dimensions; iOS can use .rounded(.toNearestOrEven) to duplicate that detail.
+
+1920x1080: gain .4, resized 768x432, left/right 0, top/bottom 168.
+3840x2160: gain .2, resized 768x432, left/right 0, top/bottom 168.
+1080x1920: gain .4, resized 432x768, left/right 168, top/bottom 0.
+
+OUTPUT
+Name: var_1347. MLMultiArray Float32, fixed [1,11,12096].
+Axes: batch, channel, candidate. Honor MLMultiArray strides when indexing.
+12096 = 96*96 + 48*48 + 24*24 dense candidates for strides 8,16,32.
+Channel 0  bounding-box center X
+        1  bounding-box center Y
+        2  bounding-box width
+        3  bounding-box height
+        4  bat class probability
+        5  TIP X
+        6  TIP Y
+        7  TIP probability
+        8  KNOB X
+        9  KNOB Y
+       10  KNOB probability
+X/Y/box dimensions are already decoded pixels in the padded input, top-left
+origin, positive X right, positive Y down. Scores already have sigmoid applied.
+There is no extra objectness channel and no NMS in this artifact. These are
+decoded dense predictions, not the neural head's raw logits.
+
+DECODER MATCHING CURRENT ONE-BAT REVIEW POLICY
+Select the candidate with the largest channel-4 score. With one class and
+max_det=1 this is the highest-scoring candidate that NMS would retain.
+Require bat score >= .15; preserve both endpoint scores for display/diagnostics.
+There is currently no separate per-endpoint confidence threshold in the review
+predictor. Do not add one silently when comparing parity.
+Map each endpoint back using x=(inputX-left)/gain, y=(inputY-top)/gain.
+Require 0<x<W and 0<y<H for both endpoints. Otherwise emit no usable detection.
+For normalized source-image coordinates divide the mapped x by W, y by H.
+Do not swap endpoints based on their screen position; model order defines them.
+Convert to a bottom-left UI coordinate system or mirrored preview only later,
+when rendering. Preserve original timestamps and show missing detections.
+
+VALIDATION SCOPE
+The saved parity tests use identical letterboxed RGB pixels in PyTorch FP32 and
+Core ML CPU_ONLY on this Mac. Source frames come from six real review clips;
+JPEG encoding duplicates the labeler's quality=97, subsampling=0 input path.
+The same test also compares square PyTorch with the existing rectangular
+448x768 input (which has 8 pixels of top/bottom padding).
+This measures export/preprocessing parity, not generalization or bat accuracy.
+Some frames were used in training. iPhone/Neural Engine performance and numeric
+behavior remain to be measured. Host CPU timings are not iPhone timings.
+
+DEPENDENCY ISOLATION AND REPRODUCTION
+Run from the FanIphone repository root, using the existing venv path literally.
+Do not resolve the venv Python symlink and do not install into that environment.
+
+experiments/2d-tracking/.venv/bin/python -m pip install --target experiments/bat-ios-export/.deps --no-deps coremltools==9.0 numpy==2.3.5 attrs==26.1.0 cattrs==26.2.1 pyaml==26.7.0 protobuf==7.36.2 tqdm==4.70.1
+experiments/2d-tracking/.venv/bin/python experiments/bat-ios-export/export_and_validate.py
+experiments/2d-tracking/.venv/bin/python experiments/bat-ios-export/export_and_validate.py --precision 32
+
+Use --skip-export to repeat parity without changing a package's bytes.
+The script prepends only its private .deps directory, sets YOLO_AUTOINSTALL=false,
+and directs runtime/config/temp files beneath this artifact folder. Core ML
+compilation required this local TMPDIR under the filesystem sandbox.
+The original shared environment retains NumPy 2.5.4; the exporter explicitly
+requires NumPy <=2.3.5. Coremltools 9.0 warns that installed Torch 2.15.0 is newer
+than its tested versions; the numerical tests validate this concrete export.
+Re-export metadata can change package bytes; compare the delivered file hashes
+when reproducing this exact artifact, and compare numerical parity on a rerun.

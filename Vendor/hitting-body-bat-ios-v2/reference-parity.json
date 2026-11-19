@@ -1,0 +1,47 @@
+{
+  "platform": "macOS-26.2-arm64-arm-64bit",
+  "python": "3.12.6",
+  "torch": "2.9.0",
+  "numpy": "2.2.6",
+  "tolerance_max_abs": 0.001,
+  "fixtures": [
+    {
+      "fixture": "left-input.json",
+      "input_frames": 121,
+      "query_frames": 481,
+      "prior_saved_reference_max_abs": null
+    },
+    {
+      "fixture": "long-input.json",
+      "input_frames": 576,
+      "query_frames": 2301,
+      "prior_saved_reference_max_abs": null
+    },
+    {
+      "fixture": "missing-limb-input.json",
+      "input_frames": 121,
+      "query_frames": 481,
+      "prior_saved_reference_max_abs": null
+    },
+    {
+      "fixture": "missing-tip-input.json",
+      "input_frames": 121,
+      "query_frames": 481,
+      "prior_saved_reference_max_abs": null
+    },
+    {
+      "fixture": "right-input.json",
+      "input_frames": 121,
+      "query_frames": 481,
+      "prior_saved_reference_max_abs": null
+    },
+    {
+      "fixture": "short-input.json",
+      "input_frames": 2,
+      "query_frames": 5,
+      "prior_saved_reference_max_abs": null
+    }
+  ],
+  "padding_pytorch_max_abs": 1.0728836059570312e-06,
+  "status": "reference_passed"
+}

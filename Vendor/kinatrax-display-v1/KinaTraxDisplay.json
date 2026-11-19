@@ -1,0 +1,1036 @@
+{
+  "source": "/Users/jramsdell/Documents/bitbucket/StrikeUI/react-apps-medical-wearable/src/strike/shared/components/3dworld/features/skeleton/assets/model3.meshopt.glb",
+  "sourceSHA256": "66ae29e7f9538b5c0ab62eff59d051272690953f848d4012f2f195dd2048cc65",
+  "sourceNodeCount": 27,
+  "meshCount": 27,
+  "binarySHA256": "29a1d0bf10e5b25645f4d2992b735c2427ac2e95ca304d87ba3e302d28b8fe30",
+  "note": "Exact decoded mesh positions, normals and indices. No simplification, axis conversion, or baked default node rotations. Native display follows the existing renderer, which replaces node rotation.",
+  "meshes": [
+    {
+      "name": "Baseball_Bat",
+      "vertexCount": 912,
+      "indexCount": 912,
+      "positions": {
+        "offset": 0,
+        "byteLength": 10944,
+        "sha256": "4c05004dc3f6007a515d6159840e7d80a49ceac0e10b50d5be782cb911f1a9a8"
+      },
+      "normals": {
+        "offset": 10944,
+        "byteLength": 10944,
+        "sha256": "1d9f69d8ca8a0573a6ce879716c4cad56ea405bdd15586401e0ff749a1a00cbf"
+      },
+      "indices": {
+        "offset": 21888,
+        "byteLength": 3648,
+        "sha256": "6a3f0d167faf6cc44f4a3f3db2f50e4153288ddfad7bdc585cfed6112cd827b4"
+      },
+      "bounds": [
+        [
+          -0.3230699896812439,
+          -5.368106365203857,
+          -0.32307255268096924
+        ],
+        [
+          0.3230710029602051,
+          4.858079433441162,
+          0.32306987047195435
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "name": "Head",
+      "vertexCount": 54299,
+      "indexCount": 77553,
+      "positions": {
+        "offset": 25536,
+        "byteLength": 651588,
+        "sha256": "c1458578d178aa5a950c36ca97e285fa9a718bddffc688073821c3e867038ca3"
+      },
+      "normals": {
+        "offset": 677124,
+        "byteLength": 651588,
+        "sha256": "91d72caa86709df9bea87e2f7ee3c3275477398edd6c368e27c71fca0f569cd3"
+      },
+      "indices": {
+        "offset": 1328712,
+        "byteLength": 310212,
+        "sha256": "3c2f916f9a48e3773e34f72e89393dbee0d773118f124f4f548d71e55b7d7926"
+      },
+      "bounds": [
+        [
+          -0.5114489793777466,
+          -0.7075120210647583,
+          -0.3293150067329407
+        ],
+        [
+          0.5034540295600891,
+          0.7802169919013977,
+          0.8262079954147339
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "Hips",
+      "vertexCount": 5835,
+      "indexCount": 8064,
+      "positions": {
+        "offset": 1638924,
+        "byteLength": 70020,
+        "sha256": "a40e7eff6358ff727a284b3300095678a998e853391ce9580d7a31c5c90865ab"
+      },
+      "normals": {
+        "offset": 1708944,
+        "byteLength": 70020,
+        "sha256": "dde62f8e0739cb4b5188f603f4a78f23becee0bd5f31a9aa21391e37d3e6b377"
+      },
+      "indices": {
+        "offset": 1778964,
+        "byteLength": 32256,
+        "sha256": "31125661fe92f180a76757a8c009763a6985b8df1d5e2ecb12de3fe167f0fb0d"
+      },
+      "bounds": [
+        [
+          -0.38339000940322876,
+          -0.27744999527931213,
+          -0.4031049907207489
+        ],
+        [
+          0.38339000940322876,
+          0.27744999527931213,
+          0.4031049907207489
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "JointHead",
+      "vertexCount": 16276,
+      "indexCount": 21474,
+      "positions": {
+        "offset": 1811220,
+        "byteLength": 195312,
+        "sha256": "67ad81815137a7ef2f19c8ee8e1489801232aae4194e6ea5faa5d3d59ab41a65"
+      },
+      "normals": {
+        "offset": 2006532,
+        "byteLength": 195312,
+        "sha256": "9bb37395311380f33d1368d301b08da0844241eda9dd2bad69ab13ad3869b9a3"
+      },
+      "indices": {
+        "offset": 2201844,
+        "byteLength": 85896,
+        "sha256": "78baf6ec7644f4fc1c10118856a9088912b275504d0323d480f3e1acdf20d2ff"
+      },
+      "bounds": [
+        [
+          -0.2864300012588501,
+          -0.2849999964237213,
+          -0.4322499930858612
+        ],
+        [
+          0.2864300012588501,
+          0.2849999964237213,
+          0.4322499930858612
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "JointLeftThigh",
+      "vertexCount": 9400,
+      "indexCount": 14382,
+      "positions": {
+        "offset": 2287740,
+        "byteLength": 112800,
+        "sha256": "f6e0d37f2736e1f585b55554521406e48269a8774604d40431f51df48fa08b64"
+      },
+      "normals": {
+        "offset": 2400540,
+        "byteLength": 112800,
+        "sha256": "c550e5c71e82459c3e7d591bd95ce0ea3d83db60fc8811e2b0fb7cec1141b7ee"
+      },
+      "indices": {
+        "offset": 2513340,
+        "byteLength": 57528,
+        "sha256": "e4aa1dde99eafccc7d0fd4213f15ade937f4215f37d72c4672b8332e28b008f9"
+      },
+      "bounds": [
+        [
+          -0.8328800201416016,
+          -0.4591499865055084,
+          -0.4941500127315521
+        ],
+        [
+          0.8328800201416016,
+          0.4591499865055084,
+          0.4941500127315521
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "JointLeftUpperArm",
+      "vertexCount": 24,
+      "indexCount": 36,
+      "positions": {
+        "offset": 2570868,
+        "byteLength": 288,
+        "sha256": "43537566536219325b5ee04aff0637d0e458f81332fdf8d3a18252e3cd85e078"
+      },
+      "normals": {
+        "offset": 2571156,
+        "byteLength": 288,
+        "sha256": "196263aa2d0cc88dba37508fed07eae9b6d0ac691e89360b476581dc99d6596d"
+      },
+      "indices": {
+        "offset": 2571444,
+        "byteLength": 144,
+        "sha256": "15e4544087ac886e83ea2c6f84406b56b09370208d305b0ed3c2a2cae4bdf76b"
+      },
+      "bounds": [
+        [
+          -0.009999999776482582,
+          -0.009999999776482582,
+          -0.009999999776482582
+        ],
+        [
+          0.009999999776482582,
+          0.009999999776482582,
+          0.009999999776482582
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "JointRightThigh",
+      "vertexCount": 10244,
+      "indexCount": 15351,
+      "positions": {
+        "offset": 2571588,
+        "byteLength": 122928,
+        "sha256": "4d6936840251af0820da64bb59e98f289756562ea25720beab88695ee8dbcbc2"
+      },
+      "normals": {
+        "offset": 2694516,
+        "byteLength": 122928,
+        "sha256": "f6589c4495e50e5462422544bb9c6d333cdf53de348d704f1107b69eae9261fc"
+      },
+      "indices": {
+        "offset": 2817444,
+        "byteLength": 61404,
+        "sha256": "247c3d578289d7f3675ef354a670e092ea1e6e329fc7ca6a2a1a74326a85131e"
+      },
+      "bounds": [
+        [
+          -0.8328800201416016,
+          -0.45820000767707825,
+          -0.49184998869895935
+        ],
+        [
+          0.8328800201416016,
+          0.45820000767707825,
+          0.49184998869895935
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "JointRightUpperArm",
+      "vertexCount": 24,
+      "indexCount": 36,
+      "positions": {
+        "offset": 2878848,
+        "byteLength": 288,
+        "sha256": "43537566536219325b5ee04aff0637d0e458f81332fdf8d3a18252e3cd85e078"
+      },
+      "normals": {
+        "offset": 2879136,
+        "byteLength": 288,
+        "sha256": "196263aa2d0cc88dba37508fed07eae9b6d0ac691e89360b476581dc99d6596d"
+      },
+      "indices": {
+        "offset": 2879424,
+        "byteLength": 144,
+        "sha256": "15e4544087ac886e83ea2c6f84406b56b09370208d305b0ed3c2a2cae4bdf76b"
+      },
+      "bounds": [
+        [
+          -0.009999999776482582,
+          -0.009999999776482582,
+          -0.009999999776482582
+        ],
+        [
+          0.009999999776482582,
+          0.009999999776482582,
+          0.009999999776482582
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "JointSpine",
+      "vertexCount": 16358,
+      "indexCount": 22671,
+      "positions": {
+        "offset": 2879568,
+        "byteLength": 196296,
+        "sha256": "933dff615f857771096b2202575e8bb23f3a89eba160ee0d5b41fe43f23d42f0"
+      },
+      "normals": {
+        "offset": 3075864,
+        "byteLength": 196296,
+        "sha256": "cfae1837909d51bf963d6913b1fabc9a18cf442c82fd72d5d85c58df76d503d4"
+      },
+      "indices": {
+        "offset": 3272160,
+        "byteLength": 90684,
+        "sha256": "a24876b0ba7a3b5a811e9d50e048ce2c6fcb0c73c4dcd4cf073b5f6ab7a1beb0"
+      },
+      "bounds": [
+        [
+          -0.2615100145339966,
+          -0.40915000438690186,
+          -0.809660017490387
+        ],
+        [
+          0.2615100145339966,
+          0.40915000438690186,
+          0.809660017490387
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "LeftAnkle",
+      "vertexCount": 16987,
+      "indexCount": 27111,
+      "positions": {
+        "offset": 3362844,
+        "byteLength": 203844,
+        "sha256": "760f26f328b8d3e6670f7bf2f0259aca65d0bf0d73e8a8e931a0c5b1c0fe4ddd"
+      },
+      "normals": {
+        "offset": 3566688,
+        "byteLength": 203844,
+        "sha256": "52cae8f16a9cb6b8f9cceaa79e8325464c4b6f4e189329d49db8c5e2597defd7"
+      },
+      "indices": {
+        "offset": 3770532,
+        "byteLength": 108444,
+        "sha256": "8709cfae2fd9fe17104621a4ebbe44465e2efd0f6435c56e71838100e1b60b3e"
+      },
+      "bounds": [
+        [
+          -0.4009700119495392,
+          -0.3384000062942505,
+          -1.0245510339736938
+        ],
+        [
+          0.4009700119495392,
+          0.3384000062942505,
+          1.0245510339736938
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "LeftFoot",
+      "vertexCount": 24,
+      "indexCount": 36,
+      "positions": {
+        "offset": 3878976,
+        "byteLength": 288,
+        "sha256": "43537566536219325b5ee04aff0637d0e458f81332fdf8d3a18252e3cd85e078"
+      },
+      "normals": {
+        "offset": 3879264,
+        "byteLength": 288,
+        "sha256": "196263aa2d0cc88dba37508fed07eae9b6d0ac691e89360b476581dc99d6596d"
+      },
+      "indices": {
+        "offset": 3879552,
+        "byteLength": 144,
+        "sha256": "15e4544087ac886e83ea2c6f84406b56b09370208d305b0ed3c2a2cae4bdf76b"
+      },
+      "bounds": [
+        [
+          -0.009999999776482582,
+          -0.009999999776482582,
+          -0.009999999776482582
+        ],
+        [
+          0.009999999776482582,
+          0.009999999776482582,
+          0.009999999776482582
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "LeftForeArm",
+      "vertexCount": 2959,
+      "indexCount": 4734,
+      "positions": {
+        "offset": 3879696,
+        "byteLength": 35508,
+        "sha256": "22c5eea5e14922dcc820330a3fe65611046e9ef0faeebbb55c1e0ced863d602a"
+      },
+      "normals": {
+        "offset": 3915204,
+        "byteLength": 35508,
+        "sha256": "92608ec03a7358ecb6efe88c541f15dde948a4ce167587fe31ce674addf39cb1"
+      },
+      "indices": {
+        "offset": 3950712,
+        "byteLength": 18936,
+        "sha256": "2eae20da87c7a98a423c7ff25db9a36b2a946d5ff83b144fb9d4a06cf70fcf80"
+      },
+      "bounds": [
+        [
+          -0.2315479964017868,
+          -0.13340599834918976,
+          -0.971642017364502
+        ],
+        [
+          0.2171269953250885,
+          0.16229799389839172,
+          0.971642017364502
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "LeftHand",
+      "vertexCount": 24,
+      "indexCount": 36,
+      "positions": {
+        "offset": 3969648,
+        "byteLength": 288,
+        "sha256": "43537566536219325b5ee04aff0637d0e458f81332fdf8d3a18252e3cd85e078"
+      },
+      "normals": {
+        "offset": 3969936,
+        "byteLength": 288,
+        "sha256": "196263aa2d0cc88dba37508fed07eae9b6d0ac691e89360b476581dc99d6596d"
+      },
+      "indices": {
+        "offset": 3970224,
+        "byteLength": 144,
+        "sha256": "15e4544087ac886e83ea2c6f84406b56b09370208d305b0ed3c2a2cae4bdf76b"
+      },
+      "bounds": [
+        [
+          -0.009999999776482582,
+          -0.009999999776482582,
+          -0.009999999776482582
+        ],
+        [
+          0.009999999776482582,
+          0.009999999776482582,
+          0.009999999776482582
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "LeftShin",
+      "vertexCount": 5346,
+      "indexCount": 8355,
+      "positions": {
+        "offset": 3970368,
+        "byteLength": 64152,
+        "sha256": "abd59b3f41c9d0ed44de8ff3662c415051beeead8b1dc420563025a8480b99f4"
+      },
+      "normals": {
+        "offset": 4034520,
+        "byteLength": 64152,
+        "sha256": "6391bc5c473560873091ea0c327548d5c9258ca85ef61bd6c5f61d789bf9bf09"
+      },
+      "indices": {
+        "offset": 4098672,
+        "byteLength": 33420,
+        "sha256": "59b41e58007742ca5a82fd47f18aaac6567de13a5d8e2995cacc5d71ce9b7381"
+      },
+      "bounds": [
+        [
+          -0.2964850068092346,
+          -0.3217509984970093,
+          -1.5109989643096924
+        ],
+        [
+          0.2964850068092346,
+          0.3217509984970093,
+          1.5109989643096924
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "LeftThigh",
+      "vertexCount": 4616,
+      "indexCount": 7383,
+      "positions": {
+        "offset": 4132092,
+        "byteLength": 55392,
+        "sha256": "30330f44ff56aa3382b01e27a8250f75173ea93016716320ffb96428c5d8bedd"
+      },
+      "normals": {
+        "offset": 4187484,
+        "byteLength": 55392,
+        "sha256": "02a852da7e85fd017744b7e57c54bb3160533571913006706136de48cc0a44ad"
+      },
+      "indices": {
+        "offset": 4242876,
+        "byteLength": 29532,
+        "sha256": "cd17a65265af5da8b72485275287f05d5d6d90cc7b6877bcaa74d0a6c87be8fb"
+      },
+      "bounds": [
+        [
+          -0.3364349901676178,
+          -0.38694998621940613,
+          -1.6028499603271484
+        ],
+        [
+          0.3364349901676178,
+          0.38694998621940613,
+          1.6028499603271484
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "LeftUpperArm",
+      "vertexCount": 2452,
+      "indexCount": 4209,
+      "positions": {
+        "offset": 4272408,
+        "byteLength": 29424,
+        "sha256": "f18f4e145b4aaf44eb1a9f3b938e1026cb8141f9a4a60842c83e33bc35e4dfa0"
+      },
+      "normals": {
+        "offset": 4301832,
+        "byteLength": 29424,
+        "sha256": "09020ac06732404c28eba1f1253cd6d9c30e009c6fb56ee1fbf62ced78896548"
+      },
+      "indices": {
+        "offset": 4331256,
+        "byteLength": 16836,
+        "sha256": "2c6ea56312a79ef66069da75a77bf4b67abad95ffdd961ad4d059742e98d0f2a"
+      },
+      "bounds": [
+        [
+          -0.23469799757003784,
+          -0.23235100507736206,
+          -1.1737099885940552
+        ],
+        [
+          0.23469799757003784,
+          0.23235100507736206,
+          1.1737099885940552
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "LeftWrist",
+      "vertexCount": 10009,
+      "indexCount": 16779,
+      "positions": {
+        "offset": 4348092,
+        "byteLength": 120108,
+        "sha256": "d0cff56b89037f6211738f8bc542cb3e796cc5e9d50b7baa9a455e55f062c2be"
+      },
+      "normals": {
+        "offset": 4468200,
+        "byteLength": 120108,
+        "sha256": "e99612c9425d5e21d323b0f91037a4283024c312fc1958ffde8e5fb563268192"
+      },
+      "indices": {
+        "offset": 4588308,
+        "byteLength": 67116,
+        "sha256": "a6bd9174c029f259901ec24da855532073d99a2c4b88f559837bea0601bdb5a6"
+      },
+      "bounds": [
+        [
+          -0.2976889908313751,
+          -0.2449599951505661,
+          -0.3398340046405792
+        ],
+        [
+          0.42361900210380554,
+          0.42019298672676086,
+          1.043205976486206
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "Neck",
+      "vertexCount": 24,
+      "indexCount": 36,
+      "positions": {
+        "offset": 4655424,
+        "byteLength": 288,
+        "sha256": "43537566536219325b5ee04aff0637d0e458f81332fdf8d3a18252e3cd85e078"
+      },
+      "normals": {
+        "offset": 4655712,
+        "byteLength": 288,
+        "sha256": "196263aa2d0cc88dba37508fed07eae9b6d0ac691e89360b476581dc99d6596d"
+      },
+      "indices": {
+        "offset": 4656000,
+        "byteLength": 144,
+        "sha256": "15e4544087ac886e83ea2c6f84406b56b09370208d305b0ed3c2a2cae4bdf76b"
+      },
+      "bounds": [
+        [
+          -0.009999999776482582,
+          -0.009999999776482582,
+          -0.009999999776482582
+        ],
+        [
+          0.009999999776482582,
+          0.009999999776482582,
+          0.009999999776482582
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "RightAnkle",
+      "vertexCount": 16436,
+      "indexCount": 26550,
+      "positions": {
+        "offset": 4656144,
+        "byteLength": 197232,
+        "sha256": "b4b5ae6e9850e9a8c7ed4f417023a056ccfe769349cd00072e5d57a6346cf467"
+      },
+      "normals": {
+        "offset": 4853376,
+        "byteLength": 197232,
+        "sha256": "9ac3ffb35119c871997893ea7e9c1e40fb038713581613c906c99ebe8829c160"
+      },
+      "indices": {
+        "offset": 5050608,
+        "byteLength": 106200,
+        "sha256": "b0043910bf4617d06ab066a45c7f8add201c5fd9ad80a22bdbae3502234ae97d"
+      },
+      "bounds": [
+        [
+          -0.3715049922466278,
+          -0.3384000062942505,
+          -1.0261000394821167
+        ],
+        [
+          0.3715049922466278,
+          0.3384009897708893,
+          1.0261000394821167
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "RightFoot2",
+      "vertexCount": 24,
+      "indexCount": 36,
+      "positions": {
+        "offset": 5156808,
+        "byteLength": 288,
+        "sha256": "43537566536219325b5ee04aff0637d0e458f81332fdf8d3a18252e3cd85e078"
+      },
+      "normals": {
+        "offset": 5157096,
+        "byteLength": 288,
+        "sha256": "196263aa2d0cc88dba37508fed07eae9b6d0ac691e89360b476581dc99d6596d"
+      },
+      "indices": {
+        "offset": 5157384,
+        "byteLength": 144,
+        "sha256": "15e4544087ac886e83ea2c6f84406b56b09370208d305b0ed3c2a2cae4bdf76b"
+      },
+      "bounds": [
+        [
+          -0.009999999776482582,
+          -0.009999999776482582,
+          -0.009999999776482582
+        ],
+        [
+          0.009999999776482582,
+          0.009999999776482582,
+          0.009999999776482582
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "RightForeArm",
+      "vertexCount": 3640,
+      "indexCount": 5409,
+      "positions": {
+        "offset": 5157528,
+        "byteLength": 43680,
+        "sha256": "373ad1106b51b3d150f75dd20e9d1ace0ee46d21be0fdbfe1ce374b9ac8d3a66"
+      },
+      "normals": {
+        "offset": 5201208,
+        "byteLength": 43680,
+        "sha256": "06bd47240d7eebb82013352cd38bbe0ca2e461ffd1edecb6eb584b930b848b5e"
+      },
+      "indices": {
+        "offset": 5244888,
+        "byteLength": 21636,
+        "sha256": "966ed2a17168f82ec70684a77e43fb765660f7e58c92453e86386deb9fe51bf9"
+      },
+      "bounds": [
+        [
+          -0.2222370058298111,
+          -0.1461849957704544,
+          -0.9716140031814575
+        ],
+        [
+          0.2276259958744049,
+          0.1401360034942627,
+          0.9716140031814575
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "RightHand",
+      "vertexCount": 24,
+      "indexCount": 36,
+      "positions": {
+        "offset": 5266524,
+        "byteLength": 288,
+        "sha256": "43537566536219325b5ee04aff0637d0e458f81332fdf8d3a18252e3cd85e078"
+      },
+      "normals": {
+        "offset": 5266812,
+        "byteLength": 288,
+        "sha256": "196263aa2d0cc88dba37508fed07eae9b6d0ac691e89360b476581dc99d6596d"
+      },
+      "indices": {
+        "offset": 5267100,
+        "byteLength": 144,
+        "sha256": "15e4544087ac886e83ea2c6f84406b56b09370208d305b0ed3c2a2cae4bdf76b"
+      },
+      "bounds": [
+        [
+          -0.009999999776482582,
+          -0.009999999776482582,
+          -0.009999999776482582
+        ],
+        [
+          0.009999999776482582,
+          0.009999999776482582,
+          0.009999999776482582
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "RightShin2",
+      "vertexCount": 5641,
+      "indexCount": 8580,
+      "positions": {
+        "offset": 5267244,
+        "byteLength": 67692,
+        "sha256": "889aae2db6e8ab57fe10dd886de78616702ca985d52cedf40d3f342eaeddc521"
+      },
+      "normals": {
+        "offset": 5334936,
+        "byteLength": 67692,
+        "sha256": "b7fb5394c6dc2feb6ea94c9498f70d825ec20e28b51b10785f8d973d53987904"
+      },
+      "indices": {
+        "offset": 5402628,
+        "byteLength": 34320,
+        "sha256": "0e88ce33a64666ec0362d367ed9f96057bc2a320229d4ca7954cb5e9da7c46d7"
+      },
+      "bounds": [
+        [
+          -0.29565998911857605,
+          -0.3241499960422516,
+          -1.5109989643096924
+        ],
+        [
+          0.29565998911857605,
+          0.3241499960422516,
+          1.5109989643096924
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "RightThigh",
+      "vertexCount": 4919,
+      "indexCount": 7740,
+      "positions": {
+        "offset": 5436948,
+        "byteLength": 59028,
+        "sha256": "2fff190ebb6993acacfcf36874ee5eb1fae573c0d476024318f03477bd0c9ef1"
+      },
+      "normals": {
+        "offset": 5495976,
+        "byteLength": 59028,
+        "sha256": "6c4151eda73c637c520da99a129ac52455a1d595fe37414dc1eded42aafcaca4"
+      },
+      "indices": {
+        "offset": 5555004,
+        "byteLength": 30960,
+        "sha256": "e3ae2ffe38d302b2d0d2ad0c591cecb351acb969f55ac5299c0d336efa326d44"
+      },
+      "bounds": [
+        [
+          -0.3247250020503998,
+          -0.3780499994754791,
+          -1.6028499603271484
+        ],
+        [
+          0.3247250020503998,
+          0.3780499994754791,
+          1.6028499603271484
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "RightUpperArm",
+      "vertexCount": 2862,
+      "indexCount": 4656,
+      "positions": {
+        "offset": 5585964,
+        "byteLength": 34344,
+        "sha256": "36f65d26c7e4ffea9ddf337b460f0877ac5d130fa8c9d44a72808aa686113493"
+      },
+      "normals": {
+        "offset": 5620308,
+        "byteLength": 34344,
+        "sha256": "0f16fa53bd91622af91326c803f8670f6ed3014dc56fd15a10e91dd2547ba282"
+      },
+      "indices": {
+        "offset": 5654652,
+        "byteLength": 18624,
+        "sha256": "9e1ccc23dee446c8f8e3b73dd7e49d898543ad70163d5baf10c9ef2033eb425c"
+      },
+      "bounds": [
+        [
+          -0.2502869963645935,
+          -0.21414999663829803,
+          -1.171610951423645
+        ],
+        [
+          0.2502869963645935,
+          0.21414999663829803,
+          1.171610951423645
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "RightWrist",
+      "vertexCount": 10015,
+      "indexCount": 16824,
+      "positions": {
+        "offset": 5673276,
+        "byteLength": 120180,
+        "sha256": "680247916f23bc56169f9f9490a59883525b11409101e38ea208a9a67f23d13a"
+      },
+      "normals": {
+        "offset": 5793456,
+        "byteLength": 120180,
+        "sha256": "6b14b26616be51e5a8e6dfb3a718100927a4adbe7a665ac4d858d8dd629baad2"
+      },
+      "indices": {
+        "offset": 5913636,
+        "byteLength": 67296,
+        "sha256": "ed87597f9b45e3ce9152dd9c471bad265d127cd310b38097bb9d0468b81dc91c"
+      },
+      "bounds": [
+        [
+          -0.4217430055141449,
+          -0.24164199829101562,
+          -0.3391929864883423
+        ],
+        [
+          0.31345200538635254,
+          0.41102200746536255,
+          1.0390249490737915
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    },
+    {
+      "name": "Spine",
+      "vertexCount": 71124,
+      "indexCount": 101871,
+      "positions": {
+        "offset": 5980932,
+        "byteLength": 853488,
+        "sha256": "b4fd5705052d1e6e7623b80ab4fa69ae0f74a8a76264cabfa2b1aadca41ebf31"
+      },
+      "normals": {
+        "offset": 6834420,
+        "byteLength": 853488,
+        "sha256": "562a92baea5f46070dd43485f4ea4b5ad464afecf5f56e832de804b281c34805"
+      },
+      "indices": {
+        "offset": 7687908,
+        "byteLength": 407484,
+        "sha256": "898344a894c8078caed352af16fd5a5021eb4b75f759c9e9e1a0bea9428227e6"
+      },
+      "bounds": [
+        [
+          -1.1171430349349976,
+          -0.7745000123977661,
+          -1.307237982749939
+        ],
+        [
+          1.1209319829940796,
+          0.7808809876441956,
+          1.0232670307159424
+        ]
+      ],
+      "originalNodeQuaternion": [
+        0.70710688829422,
+        0,
+        0,
+        0.7071066498756409
+      ]
+    }
+  ]
+}

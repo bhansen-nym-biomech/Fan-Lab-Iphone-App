@@ -1,0 +1,65 @@
+{
+  "run": "test2-2026-11-09-mps-4h-v1",
+  "status": "user_requested_early_stop_verified",
+  "run_stop": {
+    "reason": "user requested early stop",
+    "optimization_seconds": 5824.5376569519285,
+    "original_training_seconds": 12600,
+    "original_total_seconds": 14400
+  },
+  "checkpoint_step": 134417,
+  "checkpoint_sha256": "6b11df3a7272dddafdb6673ee5d24e444d4900bdad626088f496a770e8ad7885",
+  "model_weights_sha256": "6167e397ef67fd7839ac448b467dc3dc1086b97d5def94299a4c85bd409a86c3",
+  "selection_criterion": "full position+basis+weighted velocity objective over all 200 standard-view development swings; eight-swing score diagnostic only",
+  "source_scaler_sha256": "b39060b47f2047668a13fad6c5e0d6cb53083d195c6d7c48374ede3eca413f8d",
+  "source_package_manifest_sha256": "e1a646484acd374f9324315208c3d4d7228c0a8a203564a728880db468ee9678",
+  "training": {
+    "hitters": 320,
+    "swings": 3200,
+    "synthetic_views": 9,
+    "target_sampling_hz": 240,
+    "source_cbma_hz": 300
+  },
+  "development": {
+    "hitters": 20,
+    "swings": 200,
+    "views": 5,
+    "standard": {
+      "test2_objective": 0.32775660149753094,
+      "velocity_normalized_mse": 0.2556296241655946,
+      "weighted_velocity_mse": 0.0008931482097238622,
+      "loss": 0.32686345297843217,
+      "position_standardized_mse": 0.1318343105725944,
+      "basis_standardized_mse": 0.19502914160490037,
+      "position_mpjpe_body_units": 0.04505774001590908,
+      "basis_coefficient_rmse": 0.13510791875422,
+      "velocity_error_body_units_per_second": 0.35713409829560333,
+      "source_acceleration_p99_body_units_per_second2": 106.43879730490512,
+      "predicted_acceleration_p99_body_units_per_second2": 152.70915722401594,
+      "acceleration_p99_ratio": 1.4674353128194173
+    },
+    "unseen": {
+      "test2_objective": 0.32823960280045866,
+      "velocity_normalized_mse": 0.2560547891166061,
+      "weighted_velocity_mse": 0.0008946336999759124,
+      "loss": 0.3273449694737792,
+      "position_standardized_mse": 0.13225259301019832,
+      "basis_standardized_mse": 0.1950923764333129,
+      "position_mpjpe_body_units": 0.045138219830114394,
+      "basis_coefficient_rmse": 0.13513059400953353,
+      "velocity_error_body_units_per_second": 0.35742991486911463,
+      "source_acceleration_p99_body_units_per_second2": 106.43879730490512,
+      "predicted_acceleration_p99_body_units_per_second2": 152.68331892813384,
+      "acceleration_p99_ratio": 1.4671735167880129
+    }
+  },
+  "reserved": {
+    "hitters": 20,
+    "swings": 200,
+    "payloads_opened": 0
+  },
+  "deployment_validation": {
+    "real_video_accuracy": "unvalidated",
+    "iPhone_runtime": "unvalidated"
+  }
+}

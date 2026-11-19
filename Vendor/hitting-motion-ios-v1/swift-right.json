@@ -1,0 +1,7 @@
+{
+  "position_max_abs": 4.172325134277344e-07,
+  "basis_max_abs": 1.1920928955078125e-06,
+  "embedding_max_abs": 4.76837158203125e-07,
+  "frames": 481,
+  "status": "passed"
+}

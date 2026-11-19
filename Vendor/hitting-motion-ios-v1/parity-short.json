@@ -1,0 +1,29 @@
+{
+  "fixture": "temp-reports/hitting-motion-reconstruction/ios-handoff-2026-11-09/hitting-motion-ios-v1/example-input.json",
+  "input_frames": 121,
+  "query_frames": 481,
+  "model_input_frames": 121,
+  "model_query_frames": 481,
+  "torch_cpu_seconds": 0.011242041015066206,
+  "checks": [
+    {
+      "compute_units": "ComputeUnit.CPU_ONLY",
+      "physical_max_abs": 1.1324882507324219e-06,
+      "physical_mean_abs": 1.0160997732100441e-07,
+      "embedding_max_abs": 4.76837158203125e-07,
+      "latency_median_seconds": 0.018154709017835557,
+      "finite": true
+    },
+    {
+      "compute_units": "ComputeUnit.CPU_AND_GPU",
+      "physical_max_abs": 1.1324882507324219e-06,
+      "physical_mean_abs": 1.0160997732100441e-07,
+      "embedding_max_abs": 4.76837158203125e-07,
+      "latency_median_seconds": 0.018049416015855968,
+      "finite": true
+    }
+  ],
+  "tolerance_physical_max_abs": 0.001,
+  "tolerance_embedding_max_abs": 0.001,
+  "status": "passed"
+}

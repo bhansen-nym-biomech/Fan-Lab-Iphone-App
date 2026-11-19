@@ -1,0 +1,145 @@
+{
+  "version": "hitting-body-bat-ios-v2",
+  "checkpoint": {
+    "source_checkpoint_step": 199624,
+    "source_checkpoint_sha256": "aa1dddf17da92464eccfa198abbc49fe06b750a5929a1d9d7f6dffdd5ae2b74e",
+    "model_weights_sha256": "2db11e854acc2ded25348a46186d59f232ffb7a12aa9930fbefda51d1cd17e9a"
+  },
+  "input": {
+    "landmarks": [
+      "left_shoulder",
+      "right_shoulder",
+      "left_elbow",
+      "right_elbow",
+      "left_wrist",
+      "right_wrist",
+      "left_hip",
+      "right_hip",
+      "left_knee",
+      "right_knee",
+      "left_ankle",
+      "right_ankle",
+      "bat_tip"
+    ],
+    "xy_shape": "[T,13,2]",
+    "mask_shape": "[T,13]",
+    "model_x_shape": "[B,T,39]",
+    "layout": "26 standardized xy values then 13 binary availability bits",
+    "normalization": "existing body-only clip origin and scale; bat excluded from normalization fit",
+    "reflection": "L: existing bilateral body swap plus x reflection; bat tip reflects x with no identity swap"
+  },
+  "output": {
+    "shape": "[B,Q,336]",
+    "body_positions": [
+      0,
+      78
+    ],
+    "body_basis": [
+      78,
+      312
+    ],
+    "bat_positions": [
+      312,
+      318
+    ],
+    "bat_basis": [
+      318,
+      336
+    ],
+    "bat_order": [
+      "Knob",
+      "Top"
+    ],
+    "bat_validity_order": [
+      "Knob_position",
+      "Top_position",
+      "Knob_basis",
+      "Top_basis"
+    ],
+    "units": "positions in existing body-size units; source 3x3 basis coefficients unscaled",
+    "geometry": "full observed knob-to-tip segment, measured length and two source bases; no barrel profile/radius supplied",
+    "roll": "source basis coefficient targets do not establish identifiable monocular axial roll",
+    "joint_order": [
+      "Hips",
+      "JointSpine",
+      "Spine",
+      "Neck",
+      "JointHead",
+      "Head",
+      "JointLeftUpperArm",
+      "LeftUpperArm",
+      "LeftForearm",
+      "LeftWrist",
+      "LeftHand",
+      "JointRightUpperArm",
+      "RightUpperArm",
+      "RightForearm",
+      "RightWrist",
+      "RightHand",
+      "JointLeftThigh",
+      "LeftThigh",
+      "LeftShin",
+      "LeftAnkle",
+      "LeftFoot",
+      "JointRightThigh",
+      "RightThigh",
+      "RightShin",
+      "RightAnkle",
+      "RightFoot"
+    ],
+    "opposite_indices": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      11,
+      12,
+      13,
+      14,
+      15,
+      6,
+      7,
+      8,
+      9,
+      10,
+      21,
+      22,
+      23,
+      24,
+      25,
+      16,
+      17,
+      18,
+      19,
+      20
+    ],
+    "coordinate_frame": "Canonical right-handed: field x toward first base, y toward pitcher, z up; source initial hips origin and source body-size scale, not recovered meters",
+    "left_restore": "Body uses opposite_indices then diag(-1,1,1) world/local mirrors; bat uses same mirrors without Knob/Top swap."
+  },
+  "coreml": {
+    "minimum_os": "iOS18",
+    "precision": "float32",
+    "inputs": {
+      "x": "[1,T,39]",
+      "time": "[1,T]",
+      "frame": "[1,T]",
+      "query_time": "[1,Q]"
+    },
+    "outputs": {
+      "physical_y": "[1,Q,336]",
+      "embedding_512": "[1,512]"
+    },
+    "bounds": {
+      "T": [
+        2,
+        2304
+      ],
+      "Q": [
+        1,
+        2304
+      ]
+    }
+  }
+}

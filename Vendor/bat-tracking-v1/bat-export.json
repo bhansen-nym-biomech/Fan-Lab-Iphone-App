@@ -1,0 +1,145 @@
+{
+  "sourceModel": "/Users/jramsdell/Documents/ChatGPT/FanIphone/experiments/2d-tracking/labeler/models/bat-20261109T164108Z/model.pt",
+  "sourceSHA256": "551e793cc59c9b8129b5be0dca139ec8f506127838cade2fde35ce441ecc35e6",
+  "modelPackage": "/Users/jramsdell/Documents/ChatGPT/FanIphone/experiments/bat-ios-export/bat-tip-knob-768-fp32.mlpackage",
+  "package": {
+    "sha256CanonicalFileManifest": "7479ffae1ccc6252608059aa534de5c31fb81b2e97cf727b05645da3bf956d54",
+    "totalBytes": 39215967,
+    "files": [
+      {
+        "path": "Data/com.apple.CoreML/model.mlmodel",
+        "bytes": 162614,
+        "sha256": "6e8e907680ecaed4cf3691495eb9b61e678549a233870bfd57c51bd701658927"
+      },
+      {
+        "path": "Data/com.apple.CoreML/weights/weight.bin",
+        "bytes": 39052736,
+        "sha256": "a345481a9a49ce71de56fbff00a70060679cba59fea3629fb2429f10652fe358"
+      },
+      {
+        "path": "Manifest.json",
+        "bytes": 617,
+        "sha256": "f94734502c6cb7991d2ff1283afe45f8f8e19558a7178a55184c0bb02f074758"
+      }
+    ]
+  },
+  "export": {
+    "format": "coreml",
+    "imgsz": 768,
+    "batch": 1,
+    "dynamic": false,
+    "nms": false,
+    "quantize": 32,
+    "device": "cpu"
+  },
+  "input": {
+    "name": "image",
+    "type": "RGB image, uint8 0..255",
+    "width": 768,
+    "height": 768,
+    "inModelScale": 0.00392156862745098,
+    "bias": [
+      0,
+      0,
+      0
+    ],
+    "resize": "centered aspect-fit letterbox, gray114"
+  },
+  "output": {
+    "name": "var_1347",
+    "shape": [
+      1,
+      11,
+      12096
+    ],
+    "dtype": "Float32 MLMultiArray",
+    "axisOrder": [
+      "batch",
+      "channel",
+      "anchor"
+    ],
+    "channels": [
+      "centerX",
+      "centerY",
+      "width",
+      "height",
+      "batScore",
+      "tipX",
+      "tipY",
+      "tipScore",
+      "knobX",
+      "knobY",
+      "knobScore"
+    ],
+    "coordinates": "Pixels in letterboxed 768x768 image, top-left origin",
+    "scores": "Already sigmoid probabilities; no separate objectness",
+    "nmsIncluded": false
+  },
+  "decode": {
+    "threshold": 0.15,
+    "maxDetections": 1,
+    "endpointOrder": [
+      "tip",
+      "knob"
+    ],
+    "reverseMap": "x=(inputX-left)/gain; y=(inputY-top)/gain",
+    "validity": "both endpoints strictly inside original image; preserve confidence"
+  },
+  "toolchain": {
+    "ultralytics": "8.4.208",
+    "torch": "2.15.0",
+    "coremltools": "9.0",
+    "numpy": "2.3.5",
+    "protobuf": "7.36.2"
+  },
+  "host": "macOS-26.5.2-arm64-arm-64bit-Mach-O",
+  "coremlComputeUnitsTested": "CPU_ONLY",
+  "specificationVersion": 6,
+  "modelMetadata": {
+    "head": "Pose",
+    "com.github.apple.coremltools.version": "9.0",
+    "names": "{0: 'bat'}",
+    "kpt_names": "{0: ['0', '1']}",
+    "channels": "3",
+    "task": "pose",
+    "imgsz": "[768, 768]",
+    "com.github.apple.coremltools.conversion_date": "2026-11-09",
+    "docs": "https://docs.ultralytics.com",
+    "date": "2026-11-09T16:27:13.217042-05:00",
+    "stride": "32",
+    "com.github.apple.coremltools.source_dialect": "TorchScript",
+    "batch": "1",
+    "end2end": "False",
+    "args": "{'batch': 1, 'quantize': 32, 'nms': False, 'dynamic': False}",
+    "kpt_shape": "[2, 3]",
+    "com.github.apple.coremltools.source": "torch==2.15.0"
+  },
+  "actualOutputDataTypeEnum": 65568,
+  "actualInputColorSpaceEnum": 20,
+  "parity": {
+    "frames": 36,
+    "endpointErrorMaxPixels": 0.00017059844799040144,
+    "endpointErrorMeanPixels": 5.600919963608828e-05,
+    "endpointErrorP95Pixels": 0.00010789593218788873,
+    "detectionDecisionMismatches": 0,
+    "topAnchorMismatches": 0,
+    "rawAbsoluteErrorMax": 0.00238037109375,
+    "probabilityAbsoluteErrorMax": 4.649162292480469e-06,
+    "sameCandidateEndpointErrorMaxPixels": 0.00017059844685718417,
+    "sameCandidateEndpointErrorMeanPixels": 5.600919959963196e-05,
+    "coremlCPUSecondsMedian": 0.10120675014331937,
+    "squareVsRectDetectionMismatches": 0,
+    "squareVsRectEndpointMaxPixels": 485.9902296203944,
+    "pytorchAcceptedFrames": 35,
+    "squareVsRectAcceptedEndpointMaxPixels": 5.635548684329543,
+    "squareVsRectAcceptedEndpointMeanPixels": 0.7012892262915519,
+    "squareVsRectAcceptedEndpointP95Pixels": 3.6814824303928178,
+    "selectedScoreAbsoluteErrorMax": 4.172325134277344e-07
+  },
+  "notDeviceLatency": true,
+  "zipArchive": {
+    "path": "/Users/jramsdell/Documents/ChatGPT/FanIphone/experiments/bat-ios-export/bat-tip-knob-768-fp32.mlpackage.zip",
+    "bytes": 39216585,
+    "sha256": "82e586a1457d2956a5455170b0e3de23b3825ded216516422f4f12ca37ed2752"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "status": "passed",
+  "checks": [
+    {
+      "side": "R",
+      "source": "fixed development arrays",
+      "max_input_abs": 5.960464477539062e-07
+    },
+    {
+      "side": "L",
+      "source": "fixed development arrays",
+      "max_input_abs": 5.960464477539062e-07
+    }
+  ],
+  "bat_reflection_involution": true,
+  "reserved_payloads_opened": 0
+}

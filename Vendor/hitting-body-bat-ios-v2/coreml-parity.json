@@ -1,0 +1,176 @@
+{
+  "platform": "macOS-26.2-arm64-arm-64bit",
+  "python": "3.12.6",
+  "torch": "2.6.0",
+  "numpy": "1.26.4",
+  "tolerance_max_abs": 0.001,
+  "fixtures": [
+    {
+      "fixture": "left-input.json",
+      "input_frames": 121,
+      "query_frames": 481,
+      "prior_saved_reference_max_abs": 0.0
+    },
+    {
+      "fixture": "long-input.json",
+      "input_frames": 576,
+      "query_frames": 2301,
+      "prior_saved_reference_max_abs": 0.0
+    },
+    {
+      "fixture": "missing-limb-input.json",
+      "input_frames": 121,
+      "query_frames": 481,
+      "prior_saved_reference_max_abs": 0.0
+    },
+    {
+      "fixture": "missing-tip-input.json",
+      "input_frames": 121,
+      "query_frames": 481,
+      "prior_saved_reference_max_abs": 0.0
+    },
+    {
+      "fixture": "right-input.json",
+      "input_frames": 121,
+      "query_frames": 481,
+      "prior_saved_reference_max_abs": 0.0
+    },
+    {
+      "fixture": "short-input.json",
+      "input_frames": 2,
+      "query_frames": 5,
+      "prior_saved_reference_max_abs": 0.0
+    }
+  ],
+  "padding_pytorch_max_abs": 1.0728836059570312e-06,
+  "coremltools": "9.0",
+  "coreml": [
+    {
+      "fixture": "left-input",
+      "compute_units": "ComputeUnit.CPU_ONLY",
+      "physical_max_abs": 1.1920928955078125e-06,
+      "embedding_max_abs": 4.76837158203125e-07,
+      "load_seconds": 0.3468898329883814,
+      "latency_median_seconds": 0.018094874918460846,
+      "status": "passed"
+    },
+    {
+      "fixture": "long-input",
+      "compute_units": "ComputeUnit.CPU_ONLY",
+      "physical_max_abs": 1.3113021850585938e-06,
+      "embedding_max_abs": 7.152557373046875e-07,
+      "load_seconds": 0.3468898329883814,
+      "latency_median_seconds": 0.08163799997419119,
+      "status": "passed"
+    },
+    {
+      "fixture": "missing-limb-input",
+      "compute_units": "ComputeUnit.CPU_ONLY",
+      "physical_max_abs": 1.1920928955078125e-06,
+      "embedding_max_abs": 7.152557373046875e-07,
+      "load_seconds": 0.3468898329883814,
+      "latency_median_seconds": 0.0178272919729352,
+      "status": "passed"
+    },
+    {
+      "fixture": "missing-tip-input",
+      "compute_units": "ComputeUnit.CPU_ONLY",
+      "physical_max_abs": 1.3113021850585938e-06,
+      "embedding_max_abs": 5.960464477539062e-07,
+      "load_seconds": 0.3468898329883814,
+      "latency_median_seconds": 0.017957957927137613,
+      "status": "passed"
+    },
+    {
+      "fixture": "right-input",
+      "compute_units": "ComputeUnit.CPU_ONLY",
+      "physical_max_abs": 1.1920928955078125e-06,
+      "embedding_max_abs": 4.76837158203125e-07,
+      "load_seconds": 0.3468898329883814,
+      "latency_median_seconds": 0.017725708079524338,
+      "status": "passed"
+    },
+    {
+      "fixture": "short-input",
+      "compute_units": "ComputeUnit.CPU_ONLY",
+      "physical_max_abs": 1.2814998626708984e-06,
+      "embedding_max_abs": 1.9073486328125e-06,
+      "load_seconds": 0.3468898329883814,
+      "latency_median_seconds": 0.001957500004209578,
+      "status": "passed"
+    },
+    {
+      "fixture": "right-padded",
+      "compute_units": "ComputeUnit.CPU_ONLY",
+      "physical_max_abs": 1.1026859283447266e-06,
+      "embedding_max_abs": 4.76837158203125e-07,
+      "load_seconds": 0.3468898329883814,
+      "latency_median_seconds": 0.018067625002004206,
+      "status": "passed"
+    },
+    {
+      "fixture": "left-input",
+      "compute_units": "ComputeUnit.CPU_AND_GPU",
+      "physical_max_abs": 1.7285346984863281e-06,
+      "embedding_max_abs": 1.0728836059570312e-06,
+      "load_seconds": 0.23024954204447567,
+      "latency_median_seconds": 0.005991999991238117,
+      "status": "passed"
+    },
+    {
+      "fixture": "long-input",
+      "compute_units": "ComputeUnit.CPU_AND_GPU",
+      "physical_max_abs": 3.3676624298095703e-06,
+      "embedding_max_abs": 1.430511474609375e-06,
+      "load_seconds": 0.23024954204447567,
+      "latency_median_seconds": 0.014378833002410829,
+      "status": "passed"
+    },
+    {
+      "fixture": "missing-limb-input",
+      "compute_units": "ComputeUnit.CPU_AND_GPU",
+      "physical_max_abs": 1.7881393432617188e-06,
+      "embedding_max_abs": 1.1920928955078125e-06,
+      "load_seconds": 0.23024954204447567,
+      "latency_median_seconds": 0.0030123749747872353,
+      "status": "passed"
+    },
+    {
+      "fixture": "missing-tip-input",
+      "compute_units": "ComputeUnit.CPU_AND_GPU",
+      "physical_max_abs": 1.6689300537109375e-06,
+      "embedding_max_abs": 1.1920928955078125e-06,
+      "load_seconds": 0.23024954204447567,
+      "latency_median_seconds": 0.0033345420379191637,
+      "status": "passed"
+    },
+    {
+      "fixture": "right-input",
+      "compute_units": "ComputeUnit.CPU_AND_GPU",
+      "physical_max_abs": 1.7285346984863281e-06,
+      "embedding_max_abs": 1.0728836059570312e-06,
+      "load_seconds": 0.23024954204447567,
+      "latency_median_seconds": 0.0030736669432371855,
+      "status": "passed"
+    },
+    {
+      "fixture": "short-input",
+      "compute_units": "ComputeUnit.CPU_AND_GPU",
+      "physical_max_abs": 1.4603137969970703e-06,
+      "embedding_max_abs": 1.9073486328125e-06,
+      "load_seconds": 0.23024954204447567,
+      "latency_median_seconds": 0.0024154999991878867,
+      "status": "passed"
+    },
+    {
+      "fixture": "right-padded",
+      "compute_units": "ComputeUnit.CPU_AND_GPU",
+      "physical_max_abs": 1.7285346984863281e-06,
+      "embedding_max_abs": 1.0728836059570312e-06,
+      "load_seconds": 0.23024954204447567,
+      "latency_median_seconds": 0.0058021669974550605,
+      "status": "passed"
+    }
+  ],
+  "status": "passed"
+}
