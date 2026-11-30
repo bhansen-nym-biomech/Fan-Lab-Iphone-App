@@ -10,6 +10,11 @@ MetsMocap is a landscape iPhone beta for recording a hitter, rebuilding the swin
 
 ## Prepare the archive
 
+Apple accepted the initial 1.0 build with the iOS 26.5 SDK and issued advisory
+`ITMS-90725`. For uploads starting in April 2027, build with Xcode 27 and the
+iOS 27 SDK or newer. The app’s minimum supported iOS version is a separate
+deployment setting.
+
 Use the private AppleHitting handoff, replay rig package and matching library approved for the tester group. Keeping these outside Git also lets the same source build with different authorized asset sets. From the Fan Lab repository root, set `APPLE_HITTING`, `REPLAY_RIGS` and `MATCH_LIBRARY` to those three private directories and set `APPLE_TEAM_ID` to the program team's identifier. Set `BUILD_NUMBER` to an unused positive build number for version 1.0.
 
 ```sh
