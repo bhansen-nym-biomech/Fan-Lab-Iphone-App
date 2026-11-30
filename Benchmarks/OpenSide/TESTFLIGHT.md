@@ -10,6 +10,10 @@ MetsMocap is a landscape iPhone beta for recording a hitter, rebuilding the swin
 
 ## Prepare the archive
 
+The selected build refreshes the hitter box every third frame, adds 5% padding on each side when it reuses the box and runs mixed-precision RTMPose-L on each available crop. The serial bat detector measures the tip and knob on every frame. The archive command below selects CPU-only Redshift.
+
+Stage the verified `R2Bat.mlpackage` and its sibling `endpoint-model.json` in `private-data/Models/BatEndpoints/`, or set `METSMOCAP_BAT_ENDPOINT_PACKAGE` to the verified package path. Put `RTMPoseMixed.mlpackage` in `../body/` relative to the extracted AppleHitting handoff, or set `METSMOCAP_MIXED_BODY_PACKAGE`. The generator verifies the packages and writes the selected model identities and settings to `benchmark-config.json`.
+
 Apple accepted the initial 1.0 build with the iOS 26.5 SDK and issued advisory
 `ITMS-90725`. For uploads starting in April 2027, build with Xcode 27 and the
 iOS 27 SDK or newer. The app’s minimum supported iOS version is a separate

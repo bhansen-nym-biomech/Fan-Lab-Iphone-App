@@ -15,10 +15,12 @@ import subprocess
 import sys
 
 from profile_adapters import instrument_adapter
+from tracking_variants import HITTER_LOCATOR_STRIDES, use_buffered_hitter_locator
 
 NAME = "FanLabOpenSideBenchmark"
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
+DEFAULT_BAT_ENDPOINT_PACKAGE = ROOT / "private-data/Models/BatEndpoints/R2Bat.mlpackage"
 MODELS = (
     "Models/Hitter/R2Hitter.mlpackage",
     "Models/Body/RTMPoseL.mlpackage",
@@ -98,6 +100,29 @@ def quote(value: object) -> str:
     return json.dumps(str(value), ensure_ascii=True)
 
 
+def stage_mixed_body(package: Path, target: Path, body_release: dict) -> dict:
+    """Stage the matched November 25 RTMPose export under the existing resource name."""
+    from bat_endpoint_model import package_files, tree_digest
+
+    source_hash = "62425affc6b9edba8f8a65f55f5e278fec5d905d0c90578e0f8503bdf3954587"
+    stock_hash = "41dcc8db65a229990a14dd97e47c945036dc9297298ded8de0900eed7ec2bdad"
+    mixed_hash = "bd9694f902d1782acb1f9599f9209db15db40e873312c5b939214896254800a0"
+    stock = package / "Models/Body/RTMPoseL.mlpackage"
+    if body_release.get("source_sha256") != source_hash or tree_digest(package_files(stock)) != stock_hash:
+        raise ValueError("Mixed body export requires the verified November 25 FP32 RTMPose-L source release")
+    default = package.parent / "body/RTMPoseMixed.mlpackage"
+    candidate = Path(os.environ.get("METSMOCAP_MIXED_BODY_PACKAGE") or default).expanduser()
+    files = package_files(candidate)
+    if tree_digest(files) != mixed_hash:
+        raise ValueError("Mixed body package differs from the verified FP16 backbone and FP32 joint head")
+    entries = {candidate.name + "/" + name: digest for name, digest in files.items()}
+    copy_verified(candidate.parent.resolve(), candidate.name, target, entries)
+    if tree_digest(package_files(target)) != mixed_hash:
+        raise ValueError("Staged mixed body package failed checksum verification")
+    return {"sourceONNXSHA256": source_hash, "sourcePackageTreeSHA256": stock_hash,
+            "candidatePackageTreeSHA256": mixed_hash, "computeUnits": "cpuAndGPU"}
+
+
 def sample_entries(root: Path) -> dict[str, str]:
     manifest = safe_member(root, "Samples.json").read_bytes()
     rows = json.loads(manifest)
@@ -151,7 +176,7 @@ def array(values: list[str]) -> str:
 
 
 def write_project(output: Path, sources: list[Path], resources: list[Path], models: list[Path],
-                  testflight: bool, build_number: int, bundle_id: str) -> None:
+                  testflight: bool, build_number: int, bundle_id: str, bat_batch_size: int = 1) -> None:
     objects: dict[str, str] = {}
 
     def uid(key: str) -> str:
@@ -202,6 +227,8 @@ def write_project(output: Path, sources: list[Path], resources: list[Path], mode
     }
     if testflight:
         settings["ASSETCATALOG_COMPILER_APPICON_NAME"] = "AppIcon"
+    if bat_batch_size == 4:
+        settings["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] = "$(inherited) METSMOCAP_BAT_BATCH_FOUR"
     config = obj("release", "{isa=XCBuildConfiguration;name=Release;buildSettings={"
                  + "".join(key + "=" + quote(value) + ";" for key, value in settings.items()) + "};}")
     configs = obj("configs", "{isa=XCConfigurationList;buildConfigurations=" + array([config])
@@ -258,6 +285,20 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile-inference", action="store_true",
                         help="Time model predictions, their full processing stages and video reading in each clip receipt")
+    bat_model = parser.add_mutually_exclusive_group()
+    bat_model.add_argument("--bat-endpoint-package", type=Path,
+                           help="Verified score, tip and knob package (defaults to METSMOCAP_BAT_ENDPOINT_PACKAGE "
+                                "or private-data/Models/BatEndpoints/R2Bat.mlpackage)")
+    bat_model.add_argument("--stock-bat", action="store_true",
+                           help="Reproduce the original bat model with rectangle, tip and knob")
+    parser.add_argument("--concurrent-tracking", action="store_true",
+                        help="Run the bat stage alongside hitter localization and body pose for each video frame")
+    parser.add_argument("--bat-compute-units", choices=("default", "cpuAndNeuralEngine"), default="default",
+                        help="Set the compute units allowed for the bat detector")
+    parser.add_argument("--hitter-locator-stride", type=int, choices=HITTER_LOCATOR_STRIDES,
+                        help="Frames between hitter detections (default 3, or 1 for concurrent and bat-batch experiments)")
+    parser.add_argument("--bat-batch-size", type=int, choices=(1, 4), default=1,
+                        help="Number of successive saved-video frames per bat prediction call")
     parser.add_argument("--package-root", type=Path, required=True, help="Private extracted AppleHitting directory")
     parser.add_argument("--video", type=Path, help="Optional private source video; bundled as benchmark.mov")
     parser.add_argument("--samples", type=Path, help="Local Film Room directory with Samples.json and the source clips")
@@ -270,6 +311,12 @@ def main() -> None:
     parser.add_argument("--build-number", type=int, help="Positive CFBundleVersion (default 10 for local builds, 11 for the beta)")
     parser.add_argument("--redshift-cpu-only", action="store_true",
                         help="Use CPU for the 3D model on phones where the dynamic Metal graph aborts")
+    body_precision = parser.add_mutually_exclusive_group()
+    body_precision.add_argument("--mixed-precision-body", action="store_true",
+                                help="Use the verified RTMPose-L FP16 backbone and FP32 joint head (serial default)")
+    body_precision.add_argument("--fp32-body", dest="mixed_precision_body", action="store_false",
+                                help="Use the FP32 RTMPose-L model from the handoff (historical controls)")
+    parser.set_defaults(mixed_precision_body=None)
     parser.add_argument("--side", choices=("R", "L"), default="R")
     args = parser.parse_args()
     build_number = args.build_number if args.build_number is not None else (11 if args.testflight else 10)
@@ -284,6 +331,23 @@ def main() -> None:
         parser.error("--app-icon is available for --testflight")
     if args.match_library and not args.rigs:
         parser.error("--match-library requires --rigs")
+    serial_scalar = not args.concurrent_tracking and args.bat_batch_size == 1
+    if args.hitter_locator_stride is None:
+        args.hitter_locator_stride = 3 if serial_scalar else 1
+    if args.mixed_precision_body is None:
+        args.mixed_precision_body = serial_scalar
+    if args.hitter_locator_stride > 1 and not serial_scalar:
+        parser.error("A hitter locator stride greater than one requires scalar, serial bat tracking")
+    if args.bat_batch_size > 1 and args.concurrent_tracking:
+        parser.error("--bat-batch-size 4 requires serial hitter and body tracking")
+    bat_endpoint_package = None
+    if not args.stock_bat:
+        selected = (args.bat_endpoint_package or os.environ.get("METSMOCAP_BAT_ENDPOINT_PACKAGE")
+                    or DEFAULT_BAT_ENDPOINT_PACKAGE)
+        bat_endpoint_package = Path(selected).expanduser()
+        if not bat_endpoint_package.is_dir():
+            parser.error(f"Missing tip-and-knob model at {bat_endpoint_package}. Supply the verified package with --bat-endpoint-package.")
+        bat_endpoint_package = bat_endpoint_package.resolve(strict=True)
     package = args.package_root.expanduser().resolve(strict=True)
     entries, manifest_hash = verify_package(package)
     release_path = safe_member(package, "RELEASE.json")
@@ -319,13 +383,39 @@ def main() -> None:
             if adapter.count(stock) != 1:
                 raise ValueError("Unrecognized Redshift compute configuration in verified adapter")
             target.write_text(adapter.replace(stock, "configuration.computeUnits = .cpuOnly"))
+        if bat_endpoint_package or args.concurrent_tracking:
+            from tracking_variants import apply_tracking_variant
+            target.write_text(apply_tracking_variant(relative, target.read_text(),
+                                                     endpoints_only=bat_endpoint_package is not None,
+                                                     concurrent=args.concurrent_tracking))
+        if relative == "Integration/R2Detectors.swift" and args.hitter_locator_stride > 1:
+            target.write_text(use_buffered_hitter_locator(target.read_text(), stride=args.hitter_locator_stride,
+                                                          endpoints_only=bat_endpoint_package is not None))
+        if relative == "Integration/R2Detectors.swift" and args.bat_compute_units != "default":
+            from tracking_variants import apply_bat_compute_policy
+            target.write_text(apply_bat_compute_policy(target.read_text(), args.bat_compute_units))
+        if args.bat_batch_size == 4:
+            if relative == "Integration/R2Detectors.swift":
+                from tracking_variants import add_bat_batch_methods
+                target.write_text(add_bat_batch_methods(target.read_text(), endpoints_only=bat_endpoint_package is not None))
+            elif relative == "Integration/SwingReconstruction.swift":
+                from bat_batch_reconstruction import stage_bat_batch_reconstruction
+                target.write_text(stage_bat_batch_reconstruction(target.read_text()))
         if args.profile_inference:
             target.write_text(instrument_adapter(relative, target.read_text()))
         source_hashes[relative] = sha256(target)
         sources.append(target)
+    endpoint_model = None
+    body_model = None
     for relative in MODELS:
         target = output / "Models" / Path(relative).name
-        copy_verified(package, relative, target, entries)
+        if relative == "Models/Bat/R2Bat.mlpackage" and bat_endpoint_package:
+            from bat_endpoint_model import stage_endpoint_model
+            endpoint_model = stage_endpoint_model(bat_endpoint_package, package / relative, target)
+        elif relative == "Models/Body/RTMPoseL.mlpackage" and args.mixed_precision_body:
+            body_model = stage_mixed_body(package, target, release["models"]["body"])
+        else:
+            copy_verified(package, relative, target, entries)
         models.append(target)
     metadata = ["Redshift/Model/scaler.json", "Redshift/Model/schema.json", "RELEASE.json"]
     if not args.testflight:
@@ -435,6 +525,15 @@ def main() -> None:
         resources.append(target)
     config = {
         "inferenceProfileVersion": 1 if args.profile_inference else None,
+        "concurrentTracking": args.concurrent_tracking,
+        "batComputeUnits": args.bat_compute_units,
+        "batBatchSize": args.bat_batch_size,
+        "hitterLocatorStride": args.hitter_locator_stride,
+        "hitterHeldBoxPaddingFraction": 0.05 if args.hitter_locator_stride > 1 else 0,
+        "batHead": "tip-knob" if endpoint_model is not None else "rectangle-tip-knob",
+        "endpointModel": endpoint_model,
+        "bodyPrecision": "fp16-backbone-fp32-head" if body_model else "fp32",
+        "bodyModel": body_model,
         "packageRelease": release.get("models", {}).get("redshift", {}).get("release", "AppleHitting"),
         "packageManifestSHA256": manifest_hash, "packageReleaseSHA256": entries["RELEASE.json"],
         "packageReleaseMetadata": release, "videoName": "benchmark.mov" if args.video else None,
@@ -454,7 +553,7 @@ def main() -> None:
     config_path = output / "Resources/benchmark-config.json"
     config_path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n")
     resources.append(config_path)
-    write_project(output, sources, resources, models, args.testflight, build_number, bundle_id)
+    write_project(output, sources, resources, models, args.testflight, build_number, bundle_id, args.bat_batch_size)
     print(f"Verified {len(entries)} package files; manifest SHA256 {manifest_hash}")
     print(output / (NAME + ".xcodeproj"))
 

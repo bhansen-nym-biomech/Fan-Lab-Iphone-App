@@ -453,6 +453,20 @@ final class BenchmarkModel: ObservableObject {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let motionData = try JSONEncoder().encode(completion.motion)
             payload["motionSHA256"] = SavedReelSwing.digest(motionData)
+            if ProcessInfo.processInfo.arguments.contains("-audit-output"), let replay = completion.videoReplay {
+                let audit = replay.frames.map { frame in
+                    TrackingAuditFrame(pts: frame.presentationSeconds, joints: frame.joints,
+                                       tip: frame.bat?.tip, knob: frame.bat?.knob)
+                }
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.sortedKeys]
+                let tracking = try encoder.encode(audit)
+                let motion = try encoder.encode(completion.motion)
+                payload["trackingAuditSHA256"] = SavedReelSwing.digest(tracking)
+                payload["canonicalMotionSHA256"] = SavedReelSwing.digest(motion)
+                try tracking.write(to: directory.appendingPathComponent("\(runID).tracking.json"), options: .atomic)
+                try motion.write(to: directory.appendingPathComponent("\(runID).motion.json"), options: .atomic)
+            }
             let data = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys, .prettyPrinted])
             try data.write(to: directory.appendingPathComponent("\(runID).json"), options: .atomic)
             try data.write(to: directory.appendingPathComponent("latest.json"), options: .atomic)

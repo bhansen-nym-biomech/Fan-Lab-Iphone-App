@@ -1,6 +1,14 @@
 import AVFoundation
 import SwiftUI
 
+/// Written only by explicit benchmark launches, after all measured stages have finished.
+struct TrackingAuditFrame: Encodable {
+    let pts: Double
+    let joints: [CGPoint?]
+    let tip: CGPoint?
+    let knob: CGPoint?
+}
+
 /// Observations in normalized, upright source-image coordinates, before 3D reconstruction.
 struct SwingVideoFrame {
     let presentationSeconds: Double

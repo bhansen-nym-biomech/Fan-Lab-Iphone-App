@@ -17,6 +17,8 @@ independent signature or certification of the models.
 
 ## Generate
 
+The default serial pipeline uses the seven-channel bat model for score, tip and knob. It refreshes hitter localization every third frame and uses the mixed-precision RTMPose-L body model. Follow the [model staging instructions](TESTFLIGHT.md#prepare-the-archive) before generating the project. To reproduce the earlier full-rate, FP32 body configuration, pass `--hitter-locator-stride 1 --fp32-body`.
+
 From the repository root, with Python 3.9+ and Xcode installed:
 
 ```sh

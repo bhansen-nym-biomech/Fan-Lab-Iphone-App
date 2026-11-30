@@ -3,7 +3,7 @@
 
 import argparse
 from collections import defaultdict
-from datetime import date
+from datetime import date, datetime
 import fcntl
 import hashlib
 import json
@@ -13,10 +13,9 @@ import re
 import stat
 import tempfile
 
-from summarize_performance import collect, MODELS
+from summarize_performance import collect, CLOCK, MODELS
 
 
-CLOCK = "sample_playback_end_to_reconstruction_seconds"
 FIRST = "first-prediction"
 REPEAT = "reused-detectors-after-completed-swing"
 THERMAL = ("nominal", "fair", "serious", "critical")
@@ -61,9 +60,77 @@ def clip_entry(clip, groups, partial):
             "inferenceSeconds": stage_median("inference_seconds"),
             "processingSeconds": stage_median("processing_seconds"),
         }
+        if model == "bat":
+            stages[model].update(batchSize=cohort["batBatchSize"], frames=stage_median("inference_frames"),
+                                 msPerFrame=stage_median("inference_ms_per_source_frame"),
+                                 fullBatchCalls=stage_median("full_batch_calls"), lastBatchSize=stage_median("last_batch_size"))
+        if model == "hitter" and cohort["hitterLocatorStride"] > 1:
+            stages[model].update(locatorStride=cohort["hitterLocatorStride"],
+                                 heldFrames=stage_median("box_held_frames"), missingFrames=stage_median("box_missing_frames"),
+                                 reacquisitionCalls=stage_median("locator_reacquisition_calls"))
     return {**clip, "poses": cohort["outputPoses"], "first": first["timings"][CLOCK]["median"] if first else None,
             "repeat": timings[CLOCK], "firstRuns": first["n"] if first else 0, "repeatRuns": repeat["n"],
-            "thermal": thermal_states(groups.values()), "repeatThermal": thermal_states([repeat]), "stages": stages}
+            "thermal": thermal_states(groups.values()), "repeatThermal": thermal_states([repeat]), "stages": stages,
+            "wallStacks": {"first": first["medianWallStack"] if first else None, "repeat": repeat["medianWallStack"]}}
+
+
+def attach_output_comparison(clip, groups, result, build):
+    sample_id = groups[REPEAT]["cohort"]["sampleID"]
+    audit = result["builds"][build]["clips"][sample_id]
+    same_build = str(result["referenceBuild"]) == build
+    compared_ids = {row["candidateRunID"].lower() for row in audit["comparisons"]}
+    if same_build:
+        compared_ids.update(row["referenceRunID"].lower() for row in audit["comparisons"])
+    timing_ids = {row["runID"].lower() for group in groups.values() for row in group["runs"]}
+    if compared_ids != timing_ids or len(audit["comparisons"]) != audit["pairs"]:
+        raise ValueError(f"Output comparisons do not cover the timing receipts for {clip['name']}.")
+    clip["outputComparison"] = {key: audit[key] for key in ("pairs", "exactTrackingRuns", "exactMotionRuns", "fields")}
+    clip["outputComparison"]["reference"] = (
+        "Repeats compared with the first prediction in build " + build if same_build else
+        "Matched by clip, detector reuse and repeat order against build " + str(result["referenceBuild"])
+    )
+
+
+def receipt_ids(groups):
+    return {run["runID"].lower() for group in groups for run in group["runs"]}
+
+
+def receipt_fingerprint(ids):
+    return hashlib.sha256("\n".join(sorted(ids)).encode()).hexdigest()
+
+
+def closing_control(path, opening_groups, clips):
+    control = collect([path])
+    if control["excluded"]:
+        raise ValueError("Invalid closing stock receipts: " + "; ".join(r["reason"] for r in control["excluded"]))
+    by_cohort = {json.dumps(group["cohort"], sort_keys=True): group for group in control["groups"]}
+    if set(by_cohort) != {json.dumps(group["cohort"], sort_keys=True) for group in opening_groups}:
+        raise ValueError("Closing stock must match every opening cohort including exact build configuration, phone and clip.")
+    fresh = receipt_ids(control["groups"])
+    if fresh & receipt_ids(opening_groups):
+        raise ValueError("Closing stock uses a run ID from the opening stock measurement.")
+    def timestamps(groups):
+        return [datetime.fromisoformat(run["createdAt"].replace("Z", "+00:00")) for g in groups for run in g["runs"]]
+    times = timestamps(control["groups"])
+    if min(times) <= max(timestamps(opening_groups)):
+        raise ValueError("The closing stock session must follow the opening stock measurement.")
+    by_clip = defaultdict(dict)
+    for group in opening_groups:
+        measured = by_cohort[json.dumps(group["cohort"], sort_keys=True)]
+        warmth = group["cohort"]["warmth"]
+        expected = 1 if warmth == FIRST else 3
+        if group["n"] != expected or measured["n"] != expected:
+            raise ValueError("Opening and closing stock require one first prediction and three repeats per clip.")
+        by_clip[group["cohort"]["sampleVideoSHA256"]][warmth] = measured
+    results = []
+    for clip in clips:
+        runs = by_clip[clip["hash"]]
+        results.append({"hash": clip["hash"], "frames": clip["frames"], "poses": clip["poses"],
+                        "first": runs[FIRST]["timings"][CLOCK]["median"], "repeat": runs[REPEAT]["timings"][CLOCK],
+                        "firstRuns": runs[FIRST]["n"], "repeatRuns": runs[REPEAT]["n"],
+                        "repeatThermal": thermal_states([runs[REPEAT]])})
+    return {"receiptSetSHA256": receipt_fingerprint(fresh), "firstReceiptAt": min(times).isoformat(),
+            "lastReceiptAt": max(times).isoformat(), "clips": results}
 
 
 def measured_step(args, steps, summary):
@@ -97,17 +164,34 @@ def measured_step(args, steps, summary):
         raise ValueError("The full suite is incomplete. Use --partial to record a measured subset.")
     clips = [clip_entry({key: clip[key] for key in ("id", "name", "hash", "frames")},
                         by_hash[clip["hash"]], args.partial) for clip in template if clip["hash"] in by_hash]
-    ids = sorted(run["runID"].lower() for group in groups for run in group["runs"])
-    fingerprint = hashlib.sha256("\n".join(ids).encode()).hexdigest()
+    parity_by_clip = dict(args.clip_parity)
+    if len(parity_by_clip) != len(args.clip_parity) or parity_by_clip.keys() - {c["id"] for c in clips}:
+        raise ValueError("--clip-parity requires a unique measured clip ID for each comparison.")
+    for clip in clips:
+        if clip["id"] in parity_by_clip:
+            clip["parity"] = parity_by_clip[clip["id"]]
+    if args.output_comparison:
+        comparisons = json.loads(args.output_comparison.read_text(encoding="utf-8"))
+        for clip in clips:
+            attach_output_comparison(clip, by_hash[clip["hash"]], comparisons, str(first_cohort["appBuild"]))
+    fingerprint = receipt_fingerprint(receipt_ids(groups))
     if any(step.get("receiptSetSHA256") == fingerprint for step in steps):
         raise ValueError("These timing receipts were already recorded as a step.")
-    return {"id": "step-" + str(len(steps)) if steps else "baseline", "date": args.date,
+    step = {"id": "step-" + str(len(steps)) if steps else "baseline", "date": args.date,
             "title": args.title, "change": args.change, "revision": args.revision, "parity": args.parity,
             "conditions": args.conditions, "partial": args.partial, "clock": CLOCK, "profileVersion": 1,
+            "experiment": args.experiment, "batHead": first_cohort["batHead"],
+            "concurrentTracking": first_cohort["concurrentTracking"],
             "appVersion": first_cohort["appVersion"], "build": str(first_cohort["appBuild"]),
             "device": first_cohort["hardwareIdentifier"], "os": first_cohort["os"],
             "lowPowerMode": first_cohort["lowPowerMode"], "package": first_cohort["packageRelease"],
             "buildConfigSHA256": first_cohort["buildConfigSHA256"], "receiptSetSHA256": fingerprint, "clips": clips}
+    if args.closing_control:
+        if (not args.experiment or args.partial or step["batHead"] != "rectangle-tip-knob"
+                or step["concurrentTracking"] is not False or any(s.get("experiment") == args.experiment for s in steps)):
+            raise ValueError("--closing-control belongs on the full opening stock serial arm of a new experiment.")
+        step["closingControl"] = closing_control(args.closing_control, groups, clips)
+    return step
 
 
 def append(args):
@@ -160,6 +244,13 @@ def main():
     parser.add_argument("--revision", required=True, type=nonempty, help="Tested source revision.")
     parser.add_argument("--date", required=True, type=lambda v: date.fromisoformat(v).isoformat(), help="Measurement date (YYYY-MM-DD).")
     parser.add_argument("--parity", required=True, type=nonempty, help="Result of comparing reconstructed output, or 'Unverified'.")
+    parser.add_argument("--clip-parity", nargs=2, action="append", default=[], metavar=("CLIP_ID", "RESULT"),
+                        type=nonempty, help="Optional clip-specific measured output comparison. Repeat per clip.")
+    parser.add_argument("--output-comparison", type=Path,
+                        help="Paired 2D and reconstructed-motion comparison JSON for these exact phone runs.")
+    parser.add_argument("--closing-control", type=Path, help="Later stock rerun receipts, supplied on the opening stock arm.")
+    parser.add_argument("--experiment", type=nonempty,
+                        help="Shared ID for a controlled series varying bat head and serial or concurrent scheduling.")
     parser.add_argument("--conditions", default="", help="Optional timing or device context.")
     parser.add_argument("--partial", action="store_true", help="Label a subset of baseline clips or a shortened run series.")
     args = parser.parse_args()

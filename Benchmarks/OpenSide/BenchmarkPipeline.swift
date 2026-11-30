@@ -156,6 +156,11 @@ final class BenchmarkPipeline {
         var videoFrames: [SwingVideoFrame] = []
         videoFrames.reserveCapacity(count)
         var trackingSeconds = 0.0, bodyPoints = 0, batTips = 0
+        func record(_ observation: SwingObservation) {
+            videoFrames.append(SwingVideoFrame(observation, width: width, height: height))
+            bodyPoints += observation.valid.prefix(12).filter { $0 }.count
+            if observation.valid[12] { batTips += 1 }
+        }
         var upright: CVPixelBuffer?
         let status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA,
             [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &upright)
@@ -180,22 +185,39 @@ final class BenchmarkPipeline {
                                    colorSpace: CGColorSpaceCreateDeviceRGB())
                 }
                 let trackingStart = CACurrentMediaTime()
+                #if METSMOCAP_BAT_BATCH_FOUR
+                let observations = try engine.appendForBatBatch(uprightBGRA: upright, presentationSeconds: pts)
+                trackingSeconds += CACurrentMediaTime() - trackingStart
+                for observation in observations { record(observation) }
+                #else
                 let observation = try engine.append(uprightBGRA: upright, presentationSeconds: pts)
                 trackingSeconds += CACurrentMediaTime() - trackingStart
-                videoFrames.append(SwingVideoFrame(observation, width: width, height: height))
-                bodyPoints += observation.valid.prefix(12).filter { $0 }.count
-                if observation.valid[12] { batTips += 1 }
+                record(observation)
+                #endif
                 lastPTS = pts; frames += 1
+                #if METSMOCAP_BAT_BATCH_FOUR
+                if !observations.isEmpty { onProgress?(videoFrames.count, max(frames, count)) }
+                #else
                 if frames == 1 || frames.isMultiple(of: 5) || frames == count { onProgress?(frames, max(frames, count)) }
+                #endif
             }
         }
         if readWholeClip {
             guard reader.status == .completed else { throw reader.error ?? BenchmarkFailure("Film Room clip did not finish decoding") }
             guard frames >= 2 else { throw BenchmarkFailure("Film Room clip has fewer than two displayable frames") }
-            onProgress?(frames, frames)
         } else if frames != count {
             throw reader.error ?? BenchmarkFailure("Video has only \(frames) frames; requested \(count)")
         }
+        #if METSMOCAP_BAT_BATCH_FOUR
+        let tailStart = CACurrentMediaTime()
+        let tail = try autoreleasepool { try engine.flushBatBatch() }
+        trackingSeconds += CACurrentMediaTime() - tailStart
+        for observation in tail { record(observation) }
+        guard videoFrames.count == frames else { throw BenchmarkFailure("Bat batching lost a displayable frame") }
+        if readWholeClip || !tail.isEmpty { onProgress?(frames, frames) }
+        #else
+        if readWholeClip { onProgress?(frames, frames) }
+        #endif
         let finishStart = CACurrentMediaTime()
         let motion = try BenchmarkMotion(engine.finish())
         let finishEnd = CACurrentMediaTime()
