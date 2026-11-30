@@ -1,6 +1,43 @@
 import XCTest
 
 final class FilmRoomReplayTests: XCTestCase {
+    func testLibraryBackupRequiresEnrollment() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: try XCTUnwrap(ProcessInfo.processInfo.environment["MATCH_TEST_APP_ID"]))
+        app.launch()
+        let library = app.buttons["swingLibraryButton"]
+        XCTAssertTrue(library.waitForExistence(timeout: 10))
+        library.tap()
+        let settings = app.buttons["swingLibraryConfigureBackup"]
+        try XCTSkipUnless(settings.waitForExistence(timeout: 5), "This build was generated without a backup bucket.")
+        settings.tap()
+        let access = app.buttons["importCaptureGrant"]
+        XCTAssertTrue(access.waitForExistence(timeout: 8))
+        try XCTSkipUnless(access.label == "Import upload access file", "Use an unenrolled QA simulator for the default-settings check.")
+        let automatic = app.switches["automaticCaptureBackup"]
+        XCTAssertTrue(automatic.exists)
+        XCTAssertEqual(automatic.value as? String, "0")
+        XCTAssertFalse(automatic.isEnabled)
+        capture("Private backup settings before enrollment")
+    }
+
+    func testMigratedSwingOpensIn3D() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier: try XCTUnwrap(ProcessInfo.processInfo.environment["MATCH_TEST_APP_ID"]))
+        app.launch()
+        let library = app.buttons["swingLibraryButton"]
+        XCTAssertTrue(library.waitForExistence(timeout: 10))
+        library.tap()
+        let migrated = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "3D replay only")).firstMatch
+        try XCTSkipUnless(migrated.waitForExistence(timeout: 5), "No reconstruction saved by a pre-library build.")
+        migrated.tap()
+        XCTAssertTrue(app.staticTexts["intro3DStage"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.descendants(matching: .any)["introVideoPiP"].exists)
+        XCTAssertFalse(app.staticTexts["introVideoStage"].exists)
+        app.buttons["introClose"].tap()
+        XCTAssertTrue(library.waitForExistence(timeout: 8))
+    }
+
     func testFreshSwingPlaysVideoThenSoloThenComparison() throws {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: try XCTUnwrap(ProcessInfo.processInfo.environment["MATCH_TEST_APP_ID"]))
@@ -57,6 +94,45 @@ final class FilmRoomReplayTests: XCTestCase {
         complete.tap()
         XCTAssertTrue(app.buttons["Play Swing Match"].waitForExistence(timeout: 8))
         XCTAssertFalse(toggle.exists)
+
+        let swingLibrary = app.buttons["swingLibraryButton"]
+        XCTAssertTrue(swingLibrary.waitForExistence(timeout: 6))
+        swingLibrary.tap()
+        let allSwings = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "swingLibraryEntry-"))
+        let saved = allSwings.firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 8), "The processed swing should be first in the library.")
+        XCTAssertTrue(saved.label.contains("Bruin") && saved.label.contains("Film Room"))
+        let savedID = saved.identifier
+        let savedCount = allSwings.count
+        let backupID = savedID.replacingOccurrences(of: "swingLibraryEntry-", with: "swingLibraryBackup-")
+        XCTAssertFalse(app.buttons[backupID].exists, "Bundled Film Room clips should not offer staff backup.")
+        capture("Saved Bruin swing in the library")
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(swingLibrary.waitForExistence(timeout: 8))
+        swingLibrary.tap()
+        let restored = app.buttons[savedID]
+        XCTAssertTrue(restored.waitForExistence(timeout: 8))
+        restored.tap()
+        XCTAssertTrue(video.waitForExistence(timeout: 8), "Opening the library should replay the tracked video directly.")
+        XCTAssertTrue(solo.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.descendants(matching: .any)["introVideoPiP"].waitForExistence(timeout: 4))
+        app.buttons["introNext"].tap()
+        XCTAssertTrue(app.buttons["skipMatchSpin"].waitForExistence(timeout: 18))
+        app.buttons["skipMatchSpin"].tap()
+        let reveal = app.buttons["skipMatchReveal"]
+        XCTAssertTrue(reveal.waitForExistence(timeout: 8))
+        reveal.tap()
+        XCTAssertTrue(match.waitForExistence(timeout: 8))
+        XCTAssertEqual(match.label, "Mark Vientos")
+        XCTAssertTrue(complete.waitForExistence(timeout: 30))
+        complete.tap()
+        XCTAssertTrue(swingLibrary.waitForExistence(timeout: 8))
+        swingLibrary.tap()
+        XCTAssertTrue(restored.waitForExistence(timeout: 8))
+        XCTAssertEqual(allSwings.count, savedCount, "Replaying a saved swing must not create a second processed entry.")
+        app.buttons["swingLibraryDone"].tap()
     }
 
     private func waitForLabel(_ label: String, on element: XCUIElement) -> Bool {

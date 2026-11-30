@@ -98,6 +98,19 @@ synchronized inset. Both stages have pause and advance controls. With **Swing
 Match** enabled, matching follows the solo 3D pass. **Open last swing** in the
 top-right menu opens a saved reconstruction directly in 3D.
 
+**Library** lists the processed swings on this iPhone by capture time. Reopening
+a swing restores its tracked video, synchronized 3D replay and matching
+embedding from local storage. Each completed camera recording has a persistent
+original even if reconstruction fails. Processed Film Room swings reference
+their bundled source by ID and checksum. On upgrade, the last compatible
+reconstruction from an earlier build appears as a 3D-only replay.
+
+In builds configured for Mets staff backup, open **Library → Cloud backup** to
+import the access file issued for that iPhone. Choose individual camera clips
+or turn on automatic backup for subsequent recordings. A completed upload
+stores the original movie under its random clip reference. Testers keep access
+to their own local library while offline.
+
 The app compares the swing’s whole-motion vector against 15 batting-side
 averages for 14 players in the November 10 Mets roster library. It displays the
 winning similarity as a rounded percentage. Both the query and references use

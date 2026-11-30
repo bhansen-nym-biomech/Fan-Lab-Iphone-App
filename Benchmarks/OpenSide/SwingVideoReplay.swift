@@ -10,10 +10,15 @@ struct TrackingAuditFrame: Encodable {
 }
 
 /// Observations in normalized, upright source-image coordinates, before 3D reconstruction.
-struct SwingVideoFrame {
+struct SwingVideoFrame: Codable {
+    struct Bat: Codable {
+        let knob: CGPoint
+        let tip: CGPoint
+    }
+
     let presentationSeconds: Double
     let joints: [CGPoint?]
-    let bat: (knob: CGPoint, tip: CGPoint)?
+    let bat: Bat?
 
     init(_ observation: SwingObservation, width: Int, height: Int) {
         presentationSeconds = observation.presentationSeconds
@@ -26,7 +31,7 @@ struct SwingVideoFrame {
         }
         if let pair = observation.batPixels, pair.terminalKnob.x.isFinite, pair.terminalKnob.y.isFinite,
            pair.barrelTip.x.isFinite, pair.barrelTip.y.isFinite {
-            bat = (normalized(pair.terminalKnob), normalized(pair.barrelTip))
+            bat = Bat(knob: normalized(pair.terminalKnob), tip: normalized(pair.barrelTip))
         } else {
             bat = nil
         }
@@ -34,7 +39,7 @@ struct SwingVideoFrame {
 }
 
 /// The pipeline constructs this after decoding at least two ordered, displayable frames.
-/// Camera movies stay in the capture directory under tmp; sample URLs refer to bundled assets.
+/// The URL points to the original take, its archived copy, or a bundled Film Room clip.
 struct SwingVideoReplay {
     let url: URL
     let frames: [SwingVideoFrame]

@@ -176,7 +176,8 @@ def array(values: list[str]) -> str:
 
 
 def write_project(output: Path, sources: list[Path], resources: list[Path], models: list[Path],
-                  testflight: bool, build_number: int, bundle_id: str, bat_batch_size: int = 1) -> None:
+                  testflight: bool, build_number: int, bundle_id: str, bat_batch_size: int = 1,
+                  capture_bucket: str | None = None, capture_broker: str | None = None) -> None:
     objects: dict[str, str] = {}
 
     def uid(key: str) -> str:
@@ -276,8 +277,12 @@ def write_project(output: Path, sources: list[Path], resources: list[Path], mode
         "UIApplicationSceneManifest": {"UIApplicationSupportsMultipleScenes": False},
     }
     if testflight:
-        # The capture, matching and diagnostics run locally using Apple frameworks.
+        # Networking uses the operating system's HTTPS implementation.
         info["ITSAppUsesNonExemptEncryption"] = False
+    if capture_bucket:
+        info["MetsMocapCaptureBucket"] = capture_bucket
+    if capture_broker:
+        info["MetsMocapCaptureBroker"] = capture_broker
     (output / "Info.plist").write_bytes(plistlib.dumps(info))
 
 
@@ -309,6 +314,8 @@ def main() -> None:
     parser.add_argument("--testflight", action="store_true", help="Generate the camera-first beta with optional Film Room samples")
     parser.add_argument("--bundle-id", help="Explicit App ID for the Apple team (TestFlight defaults to com.nymets.metsmocap)")
     parser.add_argument("--build-number", type=int, help="Positive CFBundleVersion (default 10 for local builds, 11 for the beta)")
+    parser.add_argument("--capture-bucket", help="Private Cloud Storage bucket for optional camera uploads")
+    parser.add_argument("--capture-broker", help="Pinned HTTPS origin for staff-issued device enrollments")
     parser.add_argument("--redshift-cpu-only", action="store_true",
                         help="Use CPU for the 3D model on phones where the dynamic Metal graph aborts")
     body_precision = parser.add_mutually_exclusive_group()
@@ -325,6 +332,10 @@ def main() -> None:
         parser.error("--bundle-id must be an explicit reverse-DNS bundle identifier")
     if build_number <= 0:
         parser.error("--build-number must be positive")
+    if args.capture_bucket and not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", args.capture_bucket):
+        parser.error("--capture-bucket must be a bucket name containing lowercase letters, numbers or hyphens")
+    if args.capture_broker and (not args.capture_bucket or not re.fullmatch(r"https://[a-z0-9][a-z0-9.-]*\.run\.app", args.capture_broker)):
+        parser.error("--capture-broker requires --capture-bucket and an HTTPS Cloud Run service origin")
     if args.testflight and args.video:
         parser.error("--testflight excludes the standalone --video benchmark input")
     if args.app_icon and not args.testflight:
@@ -553,7 +564,8 @@ def main() -> None:
     config_path = output / "Resources/benchmark-config.json"
     config_path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n")
     resources.append(config_path)
-    write_project(output, sources, resources, models, args.testflight, build_number, bundle_id, args.bat_batch_size)
+    write_project(output, sources, resources, models, args.testflight, build_number, bundle_id, args.bat_batch_size,
+                  args.capture_bucket, args.capture_broker)
     print(f"Verified {len(entries)} package files; manifest SHA256 {manifest_hash}")
     print(output / (NAME + ".xcodeproj"))
 

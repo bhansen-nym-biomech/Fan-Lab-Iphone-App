@@ -72,6 +72,14 @@ final class BenchmarkModel: ObservableObject {
     @Published var loadingMatch = false
     @Published var matchingAvailable = false
     @Published var matchError: String?
+    @Published var libraryEntries: [SwingLibrary.Entry] = []
+    @Published var libraryLoading = false
+    @Published var libraryMessage: String?
+    @Published private(set) var archiveRelease: String?
+    let cloudBackup = CaptureCloudBackup()
+    var canMatchCurrentSwing: Bool {
+        matchingAvailable && (archiveRelease == nil || archiveRelease == configuration?.packageRelease)
+    }
     private let matcher = OfflineMatcher()
     private var matchRequest = UUID()
     @Published var cameraPermission = AVCaptureDevice.authorizationStatus(for: .video)
@@ -104,6 +112,14 @@ final class BenchmarkModel: ObservableObject {
             samples = try FilmRoomSample.load()
             if let first = samples.first { select(first, activateFilmRoom: false) }
         } catch { status = error.localizedDescription; return }
+        if let release = configuration?.packageRelease {
+            let catalog = samples
+            Task {
+                do { try await work { try SwingLibrary.importLastSwingIfNeeded(packageRelease: release, samples: catalog) } }
+                catch { libraryMessage = "Couldn’t import the last saved swing. \(error.localizedDescription)" }
+            }
+        }
+        cloudBackup.resume()
         func argument(_ key: String) -> String? {
             let args = ProcessInfo.processInfo.arguments
             guard let i = args.firstIndex(of: key), i+1 < args.count else { return nil }; return args[i+1]
@@ -207,6 +223,7 @@ final class BenchmarkModel: ObservableObject {
     }
 
     func visibilityChanged(_ active: Bool) {
+        if active { cloudBackup.resume() }
         if !active && (busy || (completion != nil && !reported)) { backgrounded = true }
         if busy { return }
         guard launchHandled, inputMode == .camera else { return }
@@ -220,7 +237,14 @@ final class BenchmarkModel: ObservableObject {
         }
     }
 
-    func openSavedSwing() {
+    func refreshLibrary() async {
+        libraryLoading = true
+        defer { libraryLoading = false }
+        do { libraryEntries = try await work { try SwingLibrary.list() } }
+        catch { libraryMessage = "Couldn’t load the swing library. \(error.localizedDescription)" }
+    }
+
+    func openSavedSwing(_ entry: SwingLibrary.Entry? = nil) {
         guard !busy, let config = configuration else { return }
         cancelMatch()
         finishedSwing = nil
@@ -228,13 +252,20 @@ final class BenchmarkModel: ObservableObject {
         stopPreview()
         playing = false
         busy = true
-        status = "Opening last swing…"
+        status = "Opening saved swing…"
         let id = UUID()
         runID = id
         Task {
             do {
-                let (saved, input) = try await work { try SavedReelSwing.load(release: config.packageRelease) }
+                let catalog = samples
+                let (saved, input): (BenchmarkCompletion, SwingInputMode) = try await work {
+                    if let entry {
+                        return (try SwingLibrary.load(entry, samples: catalog), entry.source == .camera ? .camera : .filmRoom)
+                    }
+                    return try SavedReelSwing.load(release: config.packageRelease)
+                }
                 guard id == runID else { return }
+                archiveRelease = entry?.packageRelease
                 inputMode = input
                 if let sample = samples.first(where: { $0.file == saved.source }) { selectedSample = sample }
                 reported = true
@@ -244,7 +275,7 @@ final class BenchmarkModel: ObservableObject {
                 playbackPage = .replay
             } catch {
                 busy = false
-                status = "Couldn’t open the last swing."
+                status = "Couldn’t open the saved swing."
                 matchError = error.localizedDescription
                 preparePreview()
             }
@@ -260,7 +291,7 @@ final class BenchmarkModel: ObservableObject {
     }
 
     func showMatch() {
-        guard matchingAvailable, let swing = completion, finishedSwing != nil, !busy, !loadingMatch, reel == nil else { return }
+        guard canMatchCurrentSwing, let swing = completion, finishedSwing != nil, !busy, !loadingMatch, reel == nil else { return }
         let id = UUID(), engine = matcher
         matchRequest = id
         matchError = nil
@@ -303,12 +334,16 @@ final class BenchmarkModel: ObservableObject {
         if mode != "camera" && inputMode == .camera { switchInput(.filmRoom) }
         preview?.pause()
         busy = true; playing = false; completion = nil; reported = false
+        archiveRelease = nil
         first3DRequestedAt = nil
         progress = nil; runningSample = sample; samplePlaybackEnd = nil
         backgrounded = UIApplication.shared.applicationState != .active
         time = 0; report = ""; runID = UUID(); thermalStart = ProcessInfo.processInfo.thermalState.rawValue
         let id = runID, count = sample?.frameCount ?? frameCount, engine = pipeline, liveSide = cameraSide
+        let capturedAt = Date()
+        cloudBackup.setProcessing(true)
         Task {
+            defer { cloudBackup.setProcessing(false) }
             do {
                 let config = try configuration ?? .load()
                 var captured: CapturedBenchmark?
@@ -325,7 +360,17 @@ final class BenchmarkModel: ObservableObject {
                     try await Task.sleep(for: .seconds(2))
                     for n in (1...3).reversed() { status = "\(n)"; try await Task.sleep(for: .seconds(1)) }
                     status = "Swing • recording \(count) frames"
-                    captured = try await capture.capture(count: count)
+                    let take = try await capture.capture(count: count)
+                    captured = take
+                    do {
+                        let original = try await work { try SwingLibrary.preserveCameraMovie(id: id, from: take.url) }
+                        captured = CapturedBenchmark(url: original, lastFrameArrival: take.lastFrameArrival,
+                                                     fileReady: take.fileReady, duration: take.duration,
+                                                     droppedFrames: take.droppedFrames)
+                        cloudBackup.recorded(id)
+                    } catch {
+                        libraryMessage = "Couldn’t preserve the original camera clip. \(error.localizedDescription)"
+                    }
                     captureVisible = false
                 }
                 status = mode.hasPrefix("fixture") ? "Reconstructing saved 2D fixture…" : "Tracking body and bat…"
@@ -357,6 +402,20 @@ final class BenchmarkModel: ObservableObject {
                     result.metrics["sample_playback_end_to_reconstruction_seconds"] = result.origin + elapsed - ended
                 }
                 guard id == runID else { return }
+                if mode == "camera" || (sample != nil && automaticMode == nil) {
+                    let processed = result
+                    do {
+                        let entry = try await work {
+                            try SwingLibrary.save(id: id, capturedAt: capturedAt, swing: processed,
+                                                  sample: sample, packageRelease: config.packageRelease)
+                        }
+                        libraryEntries.insert(entry, at: 0)
+                        libraryMessage = nil
+                        if mode == "camera" { cloudBackup.recorded(id) }
+                    } catch {
+                        libraryMessage = "This swing could not be saved. \(error.localizedDescription)"
+                    }
+                }
                 completion = result
                 if automaticRuns <= 1 {
                     busy = false
@@ -500,6 +559,7 @@ struct BenchmarkScreen: View {
     @StateObject private var model = BenchmarkModel()
     @Environment(\.scenePhase) private var phase
     @State private var showLibrary = false
+    @State private var showSavedSwings = false
     @State private var showPrivacy = false
     @AppStorage("swingMatchEnabled") private var swingMatchEnabled = true
     @AppStorage("swingMatchUsername") private var swingMatchUsername = ""
@@ -550,14 +610,14 @@ struct BenchmarkScreen: View {
             }
         } else {
             SwingReplayIntro(swing: swing, rig: replayRig,
-                             matchingEnabled: swingMatchEnabled && model.matchingAvailable,
+                             matchingEnabled: swingMatchEnabled && model.canMatchCurrentSwing,
                              startAt3D: model.playbackPage == .soloReplay,
                              onSceneReadyToRender: { model.awaitFirst3DFrame(origin: swing.origin) },
                              onFirst3D: { presented, submitted, callback, rig in
                                  model.firstPresented(presented, submitted: submitted, callback: callback,
                                                       origin: swing.origin, rig: rig)
                              }, onFinish: {
-                                 if swingMatchEnabled && model.matchingAvailable { model.showMatch() }
+                                 if swingMatchEnabled && model.canMatchCurrentSwing { model.showMatch() }
                                  else { model.cancelMatch() }
                              }, onClose: { model.cancelMatch() })
                 .id(swing.origin)
@@ -580,6 +640,12 @@ struct BenchmarkScreen: View {
                             .frame(maxWidth: 240).disabled(model.busy)
                     }
                     Spacer()
+                    Button {
+                        showSavedSwings = true
+                    } label: {
+                        Label("Library", systemImage: "rectangle.stack").fixedSize()
+                    }
+                    .accessibilityIdentifier("swingLibraryButton").disabled(model.busy)
                     if model.matchingAvailable {
                         HStack(spacing: 6) {
                             Text("Swing Match").font(.subheadline.weight(.semibold))
@@ -606,11 +672,20 @@ struct BenchmarkScreen: View {
         }
             .tint(.cyan)
             .sheet(isPresented: $showLibrary) { sampleLibrary }
+            .sheet(isPresented: $showSavedSwings) {
+                SwingLibraryPanel(model: model, backup: model.cloudBackup) { entry in
+                    showSavedSwings = false
+                    model.openSavedSwing(entry)
+                }
+            }
             .sheet(isPresented: $showPrivacy) {
                 NavigationStack {
                     List {
                         Section("On this iPhone") {
-                            Text("Camera frames, swing tracking and player matching are processed on this iPhone. The app stores your optional username, reconstructed swings and timing reports locally. You can remove this app’s local data by deleting the app.")
+                            Text("Camera footage, tracking and player matching are processed on this iPhone. Library keeps camera videos and processed swings for replay. Your display name and timing reports stay on this iPhone.")
+                        }
+                        Section("Optional camera backup") {
+                            Text("With upload access from Mets staff, you can send individual camera clips or enable automatic backup in Library. Only original camera videos and clip identifiers are sent to private Google Cloud storage for Mets staff. To stop future automatic uploads, turn off Cloud backup in Library. For a cloud deletion request, contact bhansen@nymets.com with your clip’s date or reference.")
                         }
                         Section("TestFlight feedback") {
                             Text("Apple provides TestFlight testing and crash information to the developer. When you send feedback, you choose what to include. A screenshot can show your swing or username.")
@@ -753,7 +828,8 @@ struct BenchmarkScreen: View {
                     Text("¼×").font(.caption.monospacedDigit())
                 }.disabled(model.busy)
                 if !model.report.isEmpty { Text(model.report).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
-                if model.matchingAvailable && swingMatchEnabled {
+                if let message = model.libraryMessage { Text(message).font(.caption).foregroundStyle(.orange) }
+                if model.canMatchCurrentSwing && swingMatchEnabled {
                     Button(model.loadingMatch ? "Finding your Met…" : "Play Swing Match", systemImage: "baseball") { model.showMatch() }
                         .disabled(model.busy || model.loadingMatch).accessibilityIdentifier("playSwingMatch")
                 }

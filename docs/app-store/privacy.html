@@ -33,13 +33,18 @@
     </header>
     <main>
       <section aria-labelledby="swing">
-        <h2 id="swing">Your swing stays on your iPhone</h2>
-        <p>With your permission, MetsMocap uses the rear camera to film your swing and the phone’s motion sensor to check its orientation. On your iPhone, the app tracks the hitter and bat, builds a 3D replay and compares the motion with a library of reference swings included in the app. Recording or matching a swing does not send your footage, body or bat positions, or match result to the Mets.</p>
+        <h2 id="swing">Recording and replay</h2>
+        <p>With your permission, MetsMocap uses the rear camera to film a swing and the phone’s motion sensor to check its orientation. On your iPhone, the app tracks the hitter and bat, builds a 3D replay and compares the motion with reference swings included in the app. Tracking, reconstruction and matching take place on your phone.</p>
       </section>
       <section aria-labelledby="storage">
         <h2 id="storage">What your phone keeps</h2>
-        <p>MetsMocap writes the camera clip to temporary app storage while processing it. It saves the latest reconstructed swing and match result for replay, your batting side and optional display name, and local reports about processing time or errors. The display name appears in comparisons. Timing reports include information such as the iPhone model and iOS version.</p>
-        <p>You can change the display name in the app and turn off camera access in iPhone Settings. Choose <strong>Delete App</strong> to remove MetsMocap and its local data from that iPhone. Offloading the app preserves its documents. Device backups are managed separately through your Apple settings.</p>
+        <p>Starting in build 15, the app saves original camera recordings on this iPhone. The Library lets you reopen processed camera and Film Room swings with their tracked frames and 3D reconstructions. Earlier builds saved the latest reconstruction and kept the camera movie temporarily. The app also stores your batting side, optional display name, latest match and local timing or error reports. Timing reports include the iPhone model and iOS version.</p>
+        <p>MetsMocap asks iOS to exclude the swing library from device backups. You can change the display name in the app and turn off camera access in iPhone Settings. Choose <strong>Delete App</strong> to remove the local library from that iPhone. Offloading the app preserves its documents. Device backups of other data are managed through your Apple settings.</p>
+      </section>
+      <section aria-labelledby="backup">
+        <h2 id="backup">Optional camera backup for Mets staff</h2>
+        <p>From build 15, a tester with an upload access file from Mets staff can back up an individual camera recording or enable automatic backup for future recordings. Automatic backup starts off. With your permission, the app sends the original camera video and random clip and upload-access identifiers to Sterling Mets LP’s private Google Cloud Storage bucket. Anyone in the frame may be visible in the recording. Authorized Mets staff can access the cloud copies to review the captured footage. Tracking coordinates, reconstructions, roster matches, Film Room samples and your optional display name stay on the phone.</p>
+        <p>Your Library shows the processed swings saved on this iPhone. Choose <strong>Library → Cloud backup</strong> to switch off automatic backup for new recordings. An upload already underway may finish. A cloud copy persists after the app is removed or backup is turned off. Contact us with the clip reference, recording date or upload-access reference so we can locate the recording and respond to an access or deletion request.</p>
       </section>
       <section aria-labelledby="feedback">
         <h2 id="feedback">What the beta team can see</h2>

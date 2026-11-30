@@ -28,7 +28,8 @@ def verify_samples(app: Path, manifest_hash: str | None, required: bool) -> set[
     return paths
 
 
-def check_archive(archive: Path, bundle_id: str, require_match: bool, require_samples: bool = False) -> str:
+def check_archive(archive: Path, bundle_id: str, require_match: bool, require_samples: bool = False,
+                  require_capture_backup: bool = False) -> str:
     apps = list((archive / "Products/Applications").glob("*.app"))
     if len(apps) != 1:
         raise ValueError("Expected one iOS app in Products/Applications")
@@ -51,6 +52,13 @@ def check_archive(archive: Path, bundle_id: str, require_match: bool, require_sa
         raise ValueError("Private benchmarking inputs are enabled")
     if "CA92.1" not in reasons.get("NSPrivacyAccessedAPICategoryUserDefaults", []) or "35F9.1" not in reasons.get("NSPrivacyAccessedAPICategorySystemBootTime", []):
         raise ValueError("Missing privacy declarations for local settings or timing")
+    if require_capture_backup:
+        if not info.get("MetsMocapCaptureBucket") or not info.get("MetsMocapCaptureBroker", "").startswith("https://"):
+            raise ValueError("The archive lacks the staff capture bucket or device enrollment endpoint")
+        declared = {item["NSPrivacyCollectedDataType"] for item in privacy["NSPrivacyCollectedDataTypes"]
+                    if "NSPrivacyCollectedDataTypePurposeAppFunctionality" in item["NSPrivacyCollectedDataTypePurposes"]}
+        if not {"NSPrivacyCollectedDataTypePhotosorVideos", "NSPrivacyCollectedDataTypeDeviceID"} <= declared:
+            raise ValueError("Camera backup privacy disclosures are missing")
     for name in ("R2Hitter.mlmodelc", "RTMPoseL.mlmodelc", "R2Bat.mlmodelc", "RedshiftSwingPhone.mlmodelc",
                  "scaler.json", "schema.json", "Assets.car", "R2-Ultralytics-AGPL-3.0.txt",
                  "MMPose-APACHE-2.0.txt", "RTMPose.md"):
@@ -60,6 +68,10 @@ def check_archive(archive: Path, bundle_id: str, require_match: bool, require_sa
     for path in app.rglob("*"):
         if path in sample_paths:
             continue
+        if path.suffix.lower() == ".json" and path.stat().st_size <= 32768:
+            obj = json.loads(path.read_text())
+            if isinstance(obj, dict) and {"bucket", "prefix"} <= obj.keys() and ("fields" in obj or "token" in obj):
+                raise ValueError(f"A tester upload credential is bundled: {path.relative_to(app)}")
         if (path.name in {"FilmRoomSamples", "field", "Samples.json"} or (app / "FilmRoomSamples") in path.parents
                 or path.name.endswith(".input.json") or path.suffix.lower() in {".mov", ".mp4", ".m4v", ".avi", ".mkv", ".webm", ".npz"}):
             raise ValueError(f"Unexpected video or private fixture: {path.relative_to(app)}")
@@ -85,9 +97,10 @@ if __name__ == "__main__":
     parser.add_argument("--bundle-id", default="com.nymets.metsmocap")
     parser.add_argument("--require-match", action="store_true")
     parser.add_argument("--require-samples", action="store_true", help="Require a verified Film Room library in the archive")
+    parser.add_argument("--require-capture-backup", action="store_true", help="Require paired staff camera backup")
     args = parser.parse_args()
     try:
-        print(check_archive(args.archive, args.bundle_id, args.require_match, args.require_samples))
+        print(check_archive(args.archive, args.bundle_id, args.require_match, args.require_samples, args.require_capture_backup))
     except (OSError, ValueError, KeyError, plistlib.InvalidFileException) as error:
         print(f"Archive check failed: {error}", file=sys.stderr)
         sys.exit(1)
