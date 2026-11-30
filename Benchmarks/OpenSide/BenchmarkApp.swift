@@ -353,6 +353,9 @@ final class BenchmarkModel: ObservableObject {
                                             capture: input, sample: sample, onProgress: update)
                 }
                 if mode == "camera" { result.metrics["detector_constructor_load_seconds"] = initialLoad }
+                if let ended = samplePlaybackEnd, let elapsed = result.metrics["input_to_reconstruction_seconds"] {
+                    result.metrics["sample_playback_end_to_reconstruction_seconds"] = result.origin + elapsed - ended
+                }
                 guard id == runID else { return }
                 completion = result
                 if automaticRuns <= 1 {
@@ -409,6 +412,9 @@ final class BenchmarkModel: ObservableObject {
         metrics["input_to_presentation_callback_seconds"] = callback-completion.origin
         #endif
         var payload: [String: Any] = [
+            "appVersion": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+            "appBuild": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
+            "bundleID": Bundle.main.bundleIdentifier ?? "",
             "schemaVersion": 1, "runID": runID.uuidString, "createdAt": ISO8601DateFormatter().string(from: Date()),
             "platform": platform, "deviceModel": UIDevice.current.model, "os": UIDevice.current.systemVersion,
             "mode": completion.mode, "source": completion.source, "frameCount": completion.frameCount,

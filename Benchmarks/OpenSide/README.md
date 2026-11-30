@@ -204,6 +204,44 @@ actual source count/PTS span, and each measured stage with its timing results.
 Simulator/macOS results do not establish physical iPhone latency or peak memory.
 File sharing is enabled for extracting local measurement artifacts.
 
+### Profiling clip processing
+
+Add `--profile-inference` to the project generator with the same models,
+compute units and assets as the release being measured. The generator verifies
+the private package, inserts timers in its build-local Swift adapter copies,
+and records the resulting source hashes. Run a Film Room clip with
+`-sample CLIP_ID -runs 4` to collect one first prediction and three repeats in
+one app process. See [the versioned performance baseline](PERFORMANCE.md).
+
+The completed clip receipt records `metrics.inference_profile_version = 1`.
+For each of `hitter`, `body`, `bat` and `redshift`, `*_inference_seconds`
+sums the wall time inside the synchronous Core ML prediction calls.
+`*_inference_calls` counts actual invocations. The `*_inference_p50_ms` and
+`*_inference_p95_ms` values interpolate the sorted call durations within that
+clip. A frame without a selected hitter skips the body prediction.
+
+* `hitter_processing_seconds` and `bat_processing_seconds` include each
+  detector's image tensor, feature provider, prediction, output head and
+  decoding. Hitter localization is separate from body pose estimation.
+* `body_processing_seconds` covers the RTMPose crop, prediction and extraction
+  of 17 joints. Selection of the 12 Redshift joints happens in the enclosing
+  tracking stage.
+* `redshift_processing_seconds` covers the model adapter's input validation,
+  scaling and packing, model load, prediction, and unpacking into original-side
+  motion and the embedding. `redshift_model_load_seconds` and prediction are
+  included in this total. The 240 Hz grid and fixed bat length have separate
+  timers, `grid_resample_seconds` and `bat_length_constraint_seconds`.
+* `reader_next_buffer_seconds` sums time waiting for decoded video buffers;
+  `upright_render_seconds` times the Core Image upright-frame render.
+
+Processing totals include their corresponding prediction times. Compare these
+columns separately. For Film Room, `clip_to_reconstruction_seconds` starts at
+video worker entry before detector construction, and ends with validated 3D
+motion. `sample_playback_end_to_reconstruction_seconds` also includes dispatch
+after the preview ends. For camera swings, the clip-ready metric starts at file
+finalization. The earlier `input_to_reconstruction_seconds` starts at the last
+camera frame or, for a saved video, after loading the detectors.
+
 The physical-device endpoint uses `MTLDrawable.addPresentedHandler` and a positive
 `presentedTime`, while the complete replay and scrubber are mounted in an active
 window. The first body/bat pose is held until that callback. Backgrounding the

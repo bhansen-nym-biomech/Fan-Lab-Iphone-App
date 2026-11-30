@@ -17,6 +17,7 @@ struct BenchmarkConfiguration: Decodable {
     let videoName: String?
     let fixtureDirectory: String?
     let battingSide: String
+    let inferenceProfileVersion: Int?
     static func load() throws -> Self {
         try JSONDecoder().decode(Self.self, from: Data(contentsOf: resource("benchmark-config", "json")))
     }
@@ -91,12 +92,13 @@ struct BenchmarkCompletion {
     var videoReplay: SwingVideoReplay? = nil
 }
 
-/// Called on one background serial worker only. The vendor implementation is unmodified.
+/// Called on one background serial worker. Profiled builds wrap the same model operations.
 final class BenchmarkPipeline {
     private var engine: SwingReconstruction?
     private var completedVideoRuns = 0
     private var completedFixtureRuns = 0
     private let context = CIContext(options: [.cacheIntermediates: false])
+    private lazy var profilesInference = (try? BenchmarkConfiguration.load())?.inferenceProfileVersion == 1
 
     func load() throws -> Double {
         guard engine == nil else { return 0 }
@@ -110,6 +112,16 @@ final class BenchmarkPipeline {
 
     func video(url: URL, count: Int, side: String, capture: CapturedBenchmark? = nil,
                sample: FilmRoomSample? = nil, onProgress: ((Int, Int) -> Void)? = nil) throws -> BenchmarkCompletion {
+        let clipReady = capture?.fileReady ?? CACurrentMediaTime()
+        return try InferenceProfile.collect(enabled: profilesInference) {
+            try reconstructVideo(url: url, count: count, side: side, capture: capture,
+                                 sample: sample, clipReady: clipReady, onProgress: onProgress)
+        }
+    }
+
+    private func reconstructVideo(url: URL, count: Int, side: String, capture: CapturedBenchmark?,
+                                  sample: FilmRoomSample?, clipReady: Double,
+                                  onProgress: ((Int, Int) -> Void)?) throws -> BenchmarkCompletion {
         let supportedCount = sample.map { $0.frameCount == count && count >= 2 && capture == nil } ?? [60,120].contains(count)
         guard supportedCount, let battingSide = SwingBattingSide(rawValue: side) else {
             throw BenchmarkFailure("Use 60 or 120 source frames and side R or L.")
@@ -151,7 +163,7 @@ final class BenchmarkPipeline {
         let readWholeClip = sample != nil
         var readerSamples = 0, excludedSamples = 0
         while readWholeClip || frames < count {
-            guard let buffer = output.copyNextSampleBuffer() else { break }
+            guard let buffer = InferenceProfile.measure(.readerNextBuffer, { output.copyNextSampleBuffer() }) else { break }
             readerSamples += 1
             try autoreleasepool {
                 let pts = CMSampleBufferGetPresentationTimeStamp(buffer).seconds
@@ -162,8 +174,11 @@ final class BenchmarkPipeline {
                     throw BenchmarkFailure("Non-increasing PTS or missing decoded frame")
                 }
                 if frames == 0 { firstPTS = pts }
-                let image = CIImage(cvPixelBuffer: raw).transformed(by: uprightTransform)
-                context.render(image, to: upright, bounds: CGRect(x: 0, y: 0, width: width, height: height), colorSpace: CGColorSpaceCreateDeviceRGB())
+                InferenceProfile.measure(.uprightRender) {
+                    let image = CIImage(cvPixelBuffer: raw).transformed(by: uprightTransform)
+                    context.render(image, to: upright, bounds: CGRect(x: 0, y: 0, width: width, height: height),
+                                   colorSpace: CGColorSpaceCreateDeviceRGB())
+                }
                 let trackingStart = CACurrentMediaTime()
                 let observation = try engine.append(uprightBGRA: upright, presentationSeconds: pts)
                 trackingSeconds += CACurrentMediaTime() - trackingStart
@@ -187,6 +202,7 @@ final class BenchmarkPipeline {
         let warmth = completedVideoRuns == 0 ? "first-prediction" : "reused-detectors-after-completed-swing"
         completedVideoRuns += 1
         var metrics: [String: Double] = ["detector_constructor_load_seconds": loadSeconds,
+            "clip_to_reconstruction_seconds": finishEnd-clipReady,
             "input_to_reconstruction_seconds": finishEnd-origin,
             "decode_and_track_seconds": finishStart-decodeStart,
             "tracking_seconds": trackingSeconds, "finish_including_redshift_load_seconds": finishEnd-finishStart,
@@ -213,6 +229,10 @@ final class BenchmarkPipeline {
     }
 
     func fixture(_ name: String) throws -> BenchmarkCompletion {
+        try InferenceProfile.collect(enabled: profilesInference) { try reconstructFixture(name) }
+    }
+
+    private func reconstructFixture(_ name: String) throws -> BenchmarkCompletion {
         struct Clip: Decodable {
             struct Video: Decodable { let width: Int; let height: Int }
             let video: Video; let batting_side: String; let time_seconds: [Double]

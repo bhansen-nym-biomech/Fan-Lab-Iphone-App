@@ -14,6 +14,8 @@ import shutil
 import subprocess
 import sys
 
+from profile_adapters import instrument_adapter
+
 NAME = "FanLabOpenSideBenchmark"
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -254,6 +256,8 @@ def write_project(output: Path, sources: list[Path], resources: list[Path], mode
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--profile-inference", action="store_true",
+                        help="Time model predictions, their full processing stages and video reading in each clip receipt")
     parser.add_argument("--package-root", type=Path, required=True, help="Private extracted AppleHitting directory")
     parser.add_argument("--video", type=Path, help="Optional private source video; bundled as benchmark.mov")
     parser.add_argument("--samples", type=Path, help="Local Film Room directory with Samples.json and the source clips")
@@ -315,6 +319,8 @@ def main() -> None:
             if adapter.count(stock) != 1:
                 raise ValueError("Unrecognized Redshift compute configuration in verified adapter")
             target.write_text(adapter.replace(stock, "configuration.computeUnits = .cpuOnly"))
+        if args.profile_inference:
+            target.write_text(instrument_adapter(relative, target.read_text()))
         source_hashes[relative] = sha256(target)
         sources.append(target)
     for relative in MODELS:
@@ -428,6 +434,7 @@ def main() -> None:
             raise ValueError("Video changed while copying")
         resources.append(target)
     config = {
+        "inferenceProfileVersion": 1 if args.profile_inference else None,
         "packageRelease": release.get("models", {}).get("redshift", {}).get("release", "AppleHitting"),
         "packageManifestSHA256": manifest_hash, "packageReleaseSHA256": entries["RELEASE.json"],
         "packageReleaseMetadata": release, "videoName": "benchmark.mov" if args.video else None,
