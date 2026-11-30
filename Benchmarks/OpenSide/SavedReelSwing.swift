@@ -36,7 +36,6 @@ enum SavedReelSwing {
             throw BenchmarkFailure("The saved swing is from a different reconstruction. Run the clip again to match it.")
         }
         let motion = try JSONDecoder().decode(BenchmarkMotion.self, from: data)
-        try motion.validate()
         guard motion.time_seconds.count == receipt.outputPoses else {
             throw BenchmarkFailure("The saved swing is incomplete. Run the clip again to match it.")
         }

@@ -33,22 +33,49 @@ struct BenchmarkMotion: Codable {
     let time_seconds: [Double]
     let positions: [Float]
     let bases: [Float]
-    let bat_positions: [Float]
+    let bat: RigidBatTrack
+    let batConstraintSeconds: Double
+    var bat_positions: [Float] { bat.positions }
     let embedding: [Float]
     init(_ replay: SwingReplay) throws {
         time_seconds = replay.timeSeconds; positions = replay.positions; bases = replay.bases
-        bat_positions = replay.batPositions; embedding = replay.embedding
+        let start = CACurrentMediaTime()
+        bat = try RigidBatTrack(positions: replay.batPositions)
+        batConstraintSeconds = CACurrentMediaTime() - start
+        embedding = replay.embedding
         try validate()
     }
-    func validate() throws {
+    private enum CodingKeys: String, CodingKey { case time_seconds, positions, bases, bat_positions, embedding }
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(SwingReplay(timeSeconds: fields.decode([Double].self, forKey: .time_seconds),
+                                  positions: fields.decode([Float].self, forKey: .positions),
+                                  bases: fields.decode([Float].self, forKey: .bases),
+                                  batPositions: fields.decode([Float].self, forKey: .bat_positions),
+                                  embedding: fields.decode([Float].self, forKey: .embedding)))
+    }
+    func encode(to encoder: Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encode(time_seconds, forKey: .time_seconds)
+        try fields.encode(positions, forKey: .positions)
+        try fields.encode(bases, forKey: .bases)
+        try fields.encode(bat.positions, forKey: .bat_positions)
+        try fields.encode(embedding, forKey: .embedding)
+    }
+    private func validate() throws {
         let count = time_seconds.count
         guard count > 1, positions.count == count * 78, bases.count == count * 234,
               bat_positions.count == count * 6, embedding.count == 2048,
               time_seconds.allSatisfy(\.isFinite), positions.allSatisfy(\.isFinite),
-              bases.allSatisfy(\.isFinite), bat_positions.allSatisfy(\.isFinite), embedding.allSatisfy(\.isFinite),
+              bases.allSatisfy(\.isFinite), embedding.allSatisfy(\.isFinite),
               zip(time_seconds, time_seconds.dropFirst()).allSatisfy({ abs($1 - $0 - 1/240.0) < 1e-6 }) else {
             throw BenchmarkFailure("Candidate returned invalid 240 Hz motion/embedding.")
         }
+    }
+
+    func sceneBat(low: Int, high: Int, fraction: Float) -> (knob: SIMD3<Float>, tip: SIMD3<Float>) {
+        let (knob, tip) = bat.sample(low: low, high: high, fraction: fraction)
+        return (SIMD3(knob.x, knob.z, -knob.y), SIMD3(tip.x, tip.z, -tip.y))
     }
 }
 
@@ -159,6 +186,7 @@ final class BenchmarkPipeline {
             "input_to_reconstruction_seconds": finishEnd-origin,
             "decode_and_track_seconds": finishStart-decodeStart,
             "tracking_seconds": trackingSeconds, "finish_including_redshift_load_seconds": finishEnd-finishStart,
+            "bat_length_constraint_seconds": motion.batConstraintSeconds,
             "source_first_pts": firstPTS, "source_last_pts": lastPTS, "source_duration_seconds": lastPTS-firstPTS,
             "source_width": Double(width), "source_height": Double(height),
             "body_point_availability": Double(bodyPoints)/Double(frames*12), "bat_tip_frames": Double(batTips)]
@@ -209,7 +237,8 @@ final class BenchmarkPipeline {
         let warmth = completedFixtureRuns == 0 ? "first-prediction" : "repeated-redshift-load-and-prediction"
         completedFixtureRuns += 1
         return BenchmarkCompletion(motion: motion, origin: origin,
-            metrics: ["input_to_reconstruction_seconds": CACurrentMediaTime()-origin],
+            metrics: ["input_to_reconstruction_seconds": CACurrentMediaTime()-origin,
+                      "bat_length_constraint_seconds": motion.batConstraintSeconds],
             frameCount: clip.time_seconds.count, mode: "fixture-2d-to-3d-only", warmth: warmth, source: name, battingSide: clip.batting_side)
     }
 }

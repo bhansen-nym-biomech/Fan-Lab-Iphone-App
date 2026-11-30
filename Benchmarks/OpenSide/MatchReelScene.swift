@@ -452,11 +452,8 @@ private final class ReelActor {
                 return p+(motion.reelPoint(b,joint:j)-p)*f
             }
             rig.update(points:points,motion:motion,low:a,high:b,fraction:f,rightHanded:side == "R")
-            func endpoint(_ j:Int) -> V3 {
-                let p = motion.reelBat(a,endpoint:j)
-                return p+(motion.reelBat(b,endpoint:j)-p)*f
-            }
-            let knob = endpoint(0), tip = endpoint(1), length = simd_distance(knob,tip)
+            let (knob, tip) = motion.sceneBat(low: a, high: b, fraction: f)
+            let length = motion.bat.length
             bat.isHidden = length < 0.00001
             if !bat.isHidden {
                 bat.simdPosition = (tip+knob)/2

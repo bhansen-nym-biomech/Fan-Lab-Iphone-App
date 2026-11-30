@@ -315,13 +315,9 @@ struct BenchmarkScene: UIViewRepresentable {
                 for i in 0..<26 { joints[i].simdPosition = points[i] }
                 for (index, edge) in edges.enumerated() { connect(bones[index],points[edge.0],points[edge.1]) }
             }
-            func endpoint(_ j: Int) -> SIMD3<Float> {
-                let a = point(motion.bat_positions, low*6+j*3), b = point(motion.bat_positions, high*6+j*3)
-                return a+(b-a)*fraction
-            }
-            let knob = endpoint(0), tip = endpoint(1)
+            let (knob, tip) = motion.sceneBat(low: low, high: high, fraction: fraction)
             connect(bat, knob, tip)
-            bat.simdScale = SIMD3(repeating: simd_distance(knob,tip))
+            bat.simdScale = SIMD3(repeating: motion.bat.length)
         }
 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { updateFit(size) }

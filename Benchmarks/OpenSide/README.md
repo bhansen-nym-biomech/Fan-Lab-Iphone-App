@@ -71,13 +71,18 @@ Pass `--rigs /path/to/ReplayRigs` to include the checked Mets Man and anatomical
 skeleton resources. The generator verifies their SHA256SUMS before bundling them.
 In replay, select **Mets Man**, **Skeleton** or **Joints** on the same timeline.
 Drag the scene to orbit, pinch to zoom, or tap **Reset view** to restore the
-starting camera. The source batting side and the reconstructed knob and tip
-continue to drive the replay.
+starting camera. Each camera or Film Room swing gets one bat length, the median
+valid 3D knob-to-tip distance in Redshift's body-size units. Each frame keeps
+the reconstructed knob and bat direction. The app places the tip at that
+trial length and enforces it between frames during playback and scrubbing.
+Previously saved swings get the same correction when reopened. Swing Match
+uses the model's original embedding and gives each reference its own length.
+The timing report records this step as `bat_length_constraint_seconds`.
 
 The replay uses the Swing Match reel’s studio backdrop and lighting. Mets Man
 uses tag blue and the anatomical skeleton uses silver. Both use the original
-Skyline bat mesh in their body color. Its knob and barrel end are placed at
-the two reconstructed endpoints on every frame. The navy backdrop uses the
+Skyline bat mesh in their body color. Its knob and barrel end follow the
+fixed-length endpoints on every frame. The navy backdrop uses the
 halftone sampled from a clear patch at nine seconds in the 4K reel. It is
 supplied by the private asset pack or with `--studio-image`. The starting view includes the circular
 platform under the hitter’s stance, stride and finish. Dragging orbits around

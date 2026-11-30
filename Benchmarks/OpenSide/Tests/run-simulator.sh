@@ -32,7 +32,7 @@ export MATCH_TEST_INPUT
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 output="$here/../../../build-openside-ui-tests"
 mkdir -p "$output"
-cp "$here/ComparisonTests.swift" "$here/TestHost.swift" "$output/"
+cp "$here/ComparisonTests.swift" "$here/TestHost.swift" "$here/../RigidBatTrack.swift" "$here/RigidBatTrackTests.swift" "$output/"
 xcodegen generate --spec "$here/project.yml" --project-root "$output" --project "$output" --quiet
 xcodebuild test -project "$output/SwingMatchUITests.xcodeproj" -scheme SwingMatchUITests \
     -destination "platform=iOS Simulator,id=$simulator" -parallel-testing-enabled NO \
