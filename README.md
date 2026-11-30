@@ -48,6 +48,8 @@ xcodebuild -project FanLab.xcodeproj -scheme FanLab \
 
 The second command checks device compilation only. For signing and installation, use the Xcode flow above or provide your own signing configuration.
 
+The [open-side iPhone benchmark](Benchmarks/OpenSide/README.md) measures time to the first 3D replay frame using a team-supplied Core ML package. It builds as a separate Xcode project.
+
 ## Tests
 
 ```sh
