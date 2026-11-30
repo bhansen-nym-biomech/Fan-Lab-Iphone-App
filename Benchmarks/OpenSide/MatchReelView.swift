@@ -3,11 +3,26 @@ import QuartzCore
 
 enum MatchReelPhase: Hashable { case spin, reveal, comparison }
 
-private enum ComparisonLayout: Hashable {
-    case splitPreview, overlayPreview, split, overlay
-    var isSplit: Bool { self == .splitPreview || self == .split }
-    var interactive: Self { isSplit ? .split : .overlay }
-    var toggled: Self { isSplit ? .overlay : .split }
+private enum MatchStoryStage: Int, CaseIterable {
+    case spin, reveal, splitPreview, overlayPreview, finalComparison
+
+    var phase: MatchReelPhase {
+        switch self {
+        case .spin: .spin
+        case .reveal: .reveal
+        default: .comparison
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .spin: "Finding your match"
+        case .reveal: "Match reveal"
+        case .splitPreview: "Side-by-side preview"
+        case .overlayPreview: "Overlay preview"
+        case .finalComparison: "Final comparison"
+        }
+    }
 }
 
 enum MatchReelTiming {
@@ -17,9 +32,11 @@ enum MatchReelTiming {
 
 /// The native scene and the presentation use the same monotonic clock.
 private struct ReelClock: Hashable {
-    var phase: MatchReelPhase = .spin
+    var stage: MatchStoryStage = .spin
     var startTime = CACurrentMediaTime()
     var pausedAt: CFTimeInterval?
+    var phase: MatchReelPhase { stage.phase }
+    var elapsed: Double { max(0, (pausedAt ?? CACurrentMediaTime()) - startTime) }
 
     mutating func setPaused(_ paused: Bool, now: CFTimeInterval) {
         if paused {
@@ -33,7 +50,19 @@ private struct ReelClock: Hashable {
 
 private struct ReelPlaybackTask: Hashable {
     let clock: ReelClock
-    let layout: ComparisonLayout
+    let deadline: Double?
+}
+
+struct MatchStoryBackButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold))
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel("Back").accessibilityIdentifier("matchStoryBack")
+    }
 }
 
 struct MatchReelView: View {
@@ -41,7 +70,8 @@ struct MatchReelView: View {
     let battingSide: String
     let match: MetsMatchResult
     let username: String
-    let onClose: () -> Void
+    let onBack: () -> Void
+    let onComplete: () -> Void
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -51,9 +81,10 @@ struct MatchReelView: View {
     @State private var scrubbing = false
     @State private var transportVisible = false
     @State private var overlayTimeline: MatchOverlayTimeline?
-    @State private var layout: ComparisonLayout = .splitPreview
+    @State private var showingOverlay = false
+    @State private var finishedSplit = false
+    @State private var fullSplitStartsAt = 0.0
     @State private var resetOrbitID = 0
-    @State private var round = 0
     @State private var stageError: String?
     @State private var portrait: UIImage?
     @State private var crest: UIImage?
@@ -65,20 +96,23 @@ struct MatchReelView: View {
     private let muted = Color(red: 0.70, green: 0.76, blue: 0.82)
 
     init(motion: BenchmarkMotion, battingSide: String, match: MetsMatchResult, username: String,
-         onClose: @escaping () -> Void) {
+         onBack: @escaping () -> Void, onComplete: @escaping () -> Void) {
         self.motion = motion
         self.battingSide = battingSide
         self.match = match
         self.username = username.isEmpty ? "You" : username
-        self.onClose = onClose
+        self.onBack = onBack
+        self.onComplete = onComplete
     }
 
     var body: some View {
+        let playbackTask = ReelPlaybackTask(clock: clock, deadline: stageDeadline)
         GeometryReader { geometry in
             let width = geometry.size.width
             let margin = min(26, max(14, width * 0.026))
             VStack(spacing: 0) {
-                header.padding(.horizontal, margin)
+                storyProgress.padding(.horizontal, 12).padding(.top, 7)
+                header(width: width, margin: margin)
                 ZStack {
                     if let stageError {
                         ContentUnavailableView("Swing Match unavailable", systemImage: "figure.baseball",
@@ -88,6 +122,9 @@ struct MatchReelView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if clock.phase == .comparison, transportVisible, let timeline = overlayTimeline {
+                    transport(timeline)
+                }
             }
         }
         .background(ink.ignoresSafeArea())
@@ -102,54 +139,87 @@ struct MatchReelView: View {
             clock.setPaused(phase != .active || userPaused || scrubbing, now: CACurrentMediaTime())
         }
         .onChange(of: voiceOver) { _, enabled in
-            if enabled && clock.phase == .comparison { transportVisible = true }
-        }
-        .task(id: ReelPlaybackTask(clock: clock, layout: layout)) {
-            guard ready, stageError == nil, clock.pausedAt == nil else { return }
-            let duration: Double
-            switch clock.phase {
-            case .spin: duration = MatchReelTiming.spinDuration
-            case .reveal: duration = MatchReelTiming.revealDuration
-            case .comparison:
-                guard let timeline = overlayTimeline,
-                      layout == .splitPreview || layout == .overlayPreview else { return }
-                duration = timeline.loopDuration * (layout == .splitPreview ? 1 : 2)
+            if enabled && clock.phase == .comparison {
+                if clock.stage != .finalComparison { enter(.finalComparison) }
+                transportVisible = true
             }
-            let remaining = max(0, duration - (CACurrentMediaTime() - clock.startTime))
+        }
+        .onChange(of: reduceMotion) { _, enabled in
+            guard enabled && ready else { return }
+            if clock.stage == .spin { enter(.reveal) }
+            if clock.stage == .splitPreview || clock.stage == .overlayPreview { enter(.finalComparison) }
+        }
+        .task(id: playbackTask) {
+            guard playbackTask.clock.pausedAt == nil, let deadline = playbackTask.deadline else { return }
+            let remaining = max(0, deadline - playbackTask.clock.elapsed)
             do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
-            guard !Task.isCancelled else { return }
-            if clock.phase == .comparison {
-                layout = layout == .splitPreview ? .overlayPreview : .split
-            } else { advance() }
+            guard !Task.isCancelled, playbackTask == ReelPlaybackTask(clock: clock, deadline: stageDeadline) else { return }
+            if clock.stage == .finalComparison { finishedSplit = true }
+            else { advance() }
         }
         .sensoryFeedback(.impact(weight: .heavy), trigger: clock.phase) { _, next in next == .reveal }
     }
 
-    private var header: some View {
-        HStack(spacing: 10) {
-            if let crest {
-                Image(uiImage: crest).resizable().scaledToFit().frame(width: 25, height: 25)
-                    .accessibilityHidden(true)
-            }
-            Text("SWING MATCH").font(display(21))
-            Spacer(minLength: 4)
-            if ready && stageError == nil {
-                switch clock.phase {
-                case .spin:
-                    action("Show match", icon: "forward.end.fill", id: "skipMatchSpin", perform: advance)
-                case .reveal:
-                    action("Compare swings", icon: "rectangle.split.2x1", id: "skipMatchReveal", perform: advance)
-                case .comparison:
-                    action(layout.isSplit ? "3D overlay" : "Side by side",
-                           icon: layout.isSplit ? "square.2.layers.3d" : "rectangle.split.2x1",
-                           id: "toggle3DOverlay") { layout = layout.toggled }
-                    action("Replay match", icon: "arrow.counterclockwise", id: "restartMatchReel", perform: replay)
+    private var stageDeadline: Double? {
+        guard ready, stageError == nil else { return nil }
+        switch clock.stage {
+        case .spin: return MatchReelTiming.spinDuration
+        case .reveal: return MatchReelTiming.revealDuration
+        case .splitPreview, .overlayPreview: return overlayTimeline?.loopDuration
+        case .finalComparison:
+            guard !finishedSplit, !showingOverlay, let timeline = overlayTimeline else { return nil }
+            return fullSplitStartsAt + timeline.elapsed(for: timeline.duration)
+        }
+    }
+
+    private var storyStages: [MatchStoryStage] {
+        if reduceMotion { return [.reveal, .finalComparison] }
+        if voiceOver { return [.spin, .reveal, .finalComparison] }
+        return MatchStoryStage.allCases
+    }
+
+    private var storyProgress: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: clock.pausedAt != nil || stageDeadline == nil)) { _ in
+            HStack(spacing: 4) {
+                ForEach(storyStages, id: \.self) { stage in
+                    GeometryReader { tile in
+                        Capsule().fill(.white.opacity(0.24))
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(.white)
+                                    .frame(width: tile.size.width * progress(for: stage))
+                            }
+                    }
                 }
             }
-            Divider().frame(height: 20).padding(.horizontal, 1)
-            action("3D replay", icon: "chevron.backward", id: "closeMatchReel", perform: onClose)
         }
-        .frame(height: 44)
+        .frame(height: 3)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Swing Match progress")
+        .accessibilityValue("\((storyStages.firstIndex(of: clock.stage) ?? 0) + 1) of \(storyStages.count), \(clock.stage.title)")
+        .accessibilityIdentifier("matchStoryProgress")
+    }
+
+    private func progress(for stage: MatchStoryStage) -> Double {
+        if stage.rawValue < clock.stage.rawValue { return 1 }
+        guard stage == clock.stage else { return 0 }
+        if stage == .finalComparison && finishedSplit { return 1 }
+        guard let deadline = stageDeadline else { return 0 }
+        let start = stage == .finalComparison ? fullSplitStartsAt : 0
+        return min(1, max(0, (clock.elapsed - start) / max(0.001, deadline - start)))
+    }
+
+    private func header(width: CGFloat, margin: CGFloat) -> some View {
+        ZStack {
+            if clock.phase == .comparison { comparisonHeader(width: width) }
+            if let crest {
+                Image(uiImage: crest).resizable().scaledToFit().frame(width: 37, height: 33)
+                    .accessibilityLabel("Mets").accessibilityIdentifier("matchHeaderLogo")
+            }
+        }
+        .frame(maxWidth: .infinity).frame(height: 49)
+        .overlay(alignment: .leading) {
+            MatchStoryBackButton(action: back).padding(.leading, max(0, margin - 13))
+        }
         .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.12)).frame(height: 1) }
     }
 
@@ -157,7 +227,7 @@ struct MatchReelView: View {
         Button(action: perform) {
             Label(label, systemImage: icon)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(id == "closeMatchReel" ? paper : lightBlue)
+                .foregroundStyle(lightBlue)
                 .padding(.horizontal, 5).frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -172,34 +242,51 @@ struct MatchReelView: View {
                 Rectangle().fill(LinearGradient(colors: [
                     Color(red: 0.071, green: 0.125, blue: 0.180), Color(red: 0.108, green: 0.199, blue: 0.286)
                 ], startPoint: .leading, endPoint: .trailing))
-                let generation = round
                 MatchReelScene(motion: motion, battingSide: battingSide, match: match, phase: clock.phase,
-                               startTime: clock.startTime, pausedAt: clock.pausedAt, split: layout.isSplit,
-                               onReady: { sceneReady(for: generation) },
-                               onError: { message in if generation == round { stageError = message } },
-                               onTimeline: { timeline in if generation == round { overlayTimeline = timeline } },
+                               startTime: clock.startTime, pausedAt: clock.pausedAt, split: splitVisible,
+                               onReady: sceneReady,
+                               onError: { stageError = $0 },
+                               onTimeline: { overlayTimeline = $0 },
                                onStageTap: {
-                                   guard generation == round, clock.phase == .comparison, !scrubbing else { return }
-                                   layout = layout.interactive
+                                   guard clock.phase == .comparison, !scrubbing else { return }
                                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
                                        transportVisible.toggle()
                                    }
-                               }, onOrbitStart: { layout = layout.interactive }, resetOrbitID: resetOrbitID)
-                    .id(round)
+                               }, resetOrbitID: resetOrbitID)
                     .padding(.leading, comparing ? 0 : rail * 0.80)
-                    .padding(.top, comparing ? 57 : 0)
                 if comparing {
-                    if layout.isSplit {
+                    if splitVisible {
                         Rectangle().fill(.white.opacity(0.20)).frame(width: 1)
-                            .padding(.top, 57).accessibilityHidden(true).allowsHitTesting(false)
+                            .accessibilityHidden(true).allowsHitTesting(false)
                     }
-                    comparisonHeader(width: width)
-                        .frame(maxHeight: .infinity, alignment: .top)
-                        .allowsHitTesting(false)
-                    if transportVisible, let timeline = overlayTimeline, timeline.duration > 0 {
-                        transport(timeline)
-                            .frame(maxHeight: .infinity, alignment: .bottom)
-                            .transition(.opacity)
+                    if clock.stage == .finalComparison {
+                        let toggleWidth: CGFloat = 122
+                        Button(action: toggleComparison) {
+                            Label(showingOverlay ? "Side by side" : "3D overlay",
+                                  systemImage: showingOverlay ? "rectangle.split.2x1" : "square.2.layers.3d")
+                                .font(.system(size: 13, weight: .semibold))
+                                .frame(width: toggleWidth, height: 36)
+                                .background(ink.opacity(0.93), in: Capsule())
+                                .overlay { Capsule().strokeBorder(.white.opacity(0.32), lineWidth: 1) }
+                                .frame(height: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).accessibilityIdentifier("toggle3DOverlay")
+                        .position(x: showingOverlay ? margin + toggleWidth / 2 : area.size.width / 2,
+                                  y: showingOverlay ? area.size.height - 27 : area.size.height / 2)
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: showingOverlay)
+
+                        if finishedSplit {
+                            Button(action: onComplete) {
+                                Text("Complete").font(.system(size: 14, weight: .bold))
+                                    .padding(.horizontal, 16).frame(minHeight: 36)
+                                    .foregroundStyle(ink).background(paper, in: Capsule())
+                                    .frame(minHeight: 44).contentShape(Rectangle())
+                            }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("completeSwingMatch")
+                                .padding(.trailing, margin).padding(.bottom, 5)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                        }
                     }
                 } else {
                     // Feather the text rail into the studio, leaving the selected actor unobstructed.
@@ -218,6 +305,13 @@ struct MatchReelView: View {
                         .frame(width: rail - margin, alignment: .leading)
                         .padding(.leading, margin)
                         Spacer()
+                    }
+                    if ready {
+                        action(clock.phase == .spin ? "Show match" : "Compare swings",
+                               icon: "chevron.right", id: clock.phase == .spin ? "skipMatchSpin" : "skipMatchReveal",
+                               perform: advance)
+                            .padding(.trailing, margin).padding(.bottom, 5)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     }
                 }
             }
@@ -279,17 +373,12 @@ struct MatchReelView: View {
                     .accessibilityIdentifier("matchOverlayUsername")
             }
             .frame(maxWidth: .infinity)
+            Spacer().frame(width: 48)
             HStack(spacing: 9) {
                 if let portrait {
                     Image(uiImage: portrait).resizable().scaledToFill().frame(width: 34, height: 34)
                         .background(.white.opacity(0.08)).clipShape(Circle())
                         .overlay(Circle().strokeBorder(.white.opacity(0.28), lineWidth: 1))
-                        .overlay(alignment: .bottomTrailing) {
-                            if let crest {
-                                Image(uiImage: crest).resizable().scaledToFit().padding(1)
-                                    .frame(width: 15, height: 15).background(paper, in: Circle())
-                            }
-                        }
                         .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 1) {
@@ -309,7 +398,7 @@ struct MatchReelView: View {
             }
             .padding(.horizontal, 5).frame(maxWidth: .infinity)
         }
-        .frame(height: 57)
+        .padding(.horizontal, 44)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("matchOverlayLegend")
     }
@@ -335,7 +424,11 @@ struct MatchReelView: View {
                         .font(mono(11)).monospacedDigit().foregroundStyle(paper).accessibilityHidden(true)
                     ComparisonSeekSlider(seconds: seconds, duration: timeline.duration, tint: UIColor(lightBlue), seek: { newSeconds in
                         let reference = clock.pausedAt ?? CACurrentMediaTime()
-                        clock.startTime = reference - timeline.elapsed(for: newSeconds)
+                        let elapsed = timeline.elapsed(for: newSeconds)
+                        clock.startTime = reference - elapsed
+                        if clock.stage == .finalComparison && !finishedSplit {
+                            fullSplitStartsAt = elapsed == 0 ? 0 : timeline.loopDuration
+                        }
                     }, editingChanged: { editing in
                         scrubbing = editing
                         clock.setPaused(editing || userPaused || scenePhase != .active, now: CACurrentMediaTime())
@@ -364,38 +457,59 @@ struct MatchReelView: View {
     private func display(_ size: CGFloat) -> Font { .custom("AvenirNextCondensed-HeavyItalic", size: size) }
     private func mono(_ size: CGFloat) -> Font { .system(size: size, weight: .bold, design: .monospaced) }
 
-    private func sceneReady(for generation: Int) {
-        guard round == generation, !ready else { return }
-        let now = CACurrentMediaTime()
+    private var splitVisible: Bool {
+        clock.stage == .splitPreview || (clock.stage == .finalComparison && !showingOverlay)
+    }
+
+    private func sceneReady() {
+        guard !ready else { return }
         ready = true
-        clock = ReelClock(phase: reduceMotion ? .reveal : .spin, startTime: now,
-                          pausedAt: scenePhase == .active ? nil : now)
+        enter(reduceMotion ? .reveal : .spin)
     }
 
     private func advance() {
-        guard ready, stageError == nil, clock.phase != .comparison else { return }
-        let next: MatchReelPhase = clock.phase == .spin ? .reveal : .comparison
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
-            clock = ReelClock(phase: next, startTime: CACurrentMediaTime())
-            if next == .comparison {
-                layout = reduceMotion || voiceOver ? .split : .splitPreview
-                transportVisible = voiceOver
-            }
+        guard ready, stageError == nil else { return }
+        switch clock.stage {
+        case .spin: enter(.reveal)
+        case .reveal: enter(reduceMotion || voiceOver ? .finalComparison : .splitPreview)
+        case .splitPreview: enter(.overlayPreview)
+        case .overlayPreview: enter(.finalComparison)
+        case .finalComparison: return
         }
-        if next == .reveal && UIAccessibility.isVoiceOverRunning {
+        if clock.stage == .reveal && voiceOver {
             UIAccessibility.post(notification: .announcement, argument: "\(match.winner.name), \(match.percent) percent match")
         }
     }
 
-    private func replay() {
-        ready = false
+    private func back() {
+        guard ready, stageError == nil else { onBack(); return }
+        switch clock.stage {
+        case .spin: onBack()
+        case .reveal: if reduceMotion { onBack() } else { enter(.spin) }
+        case .splitPreview: enter(.reveal)
+        case .overlayPreview: enter(.splitPreview)
+        case .finalComparison: enter(reduceMotion || voiceOver ? .reveal : .overlayPreview)
+        }
+    }
+
+    private func enter(_ stage: MatchStoryStage) {
+        let now = CACurrentMediaTime()
         userPaused = false
         scrubbing = false
-        transportVisible = false
-        overlayTimeline = nil
-        resetOrbitID = 0
-        clock = ReelClock()
-        round += 1
+        showingOverlay = false
+        finishedSplit = false
+        fullSplitStartsAt = 0
+        transportVisible = voiceOver && stage.phase == .comparison
+        clock = ReelClock(stage: stage, startTime: now, pausedAt: scenePhase == .active ? nil : now)
+    }
+
+    private func toggleComparison() {
+        showingOverlay.toggle()
+        if !showingOverlay && !finishedSplit {
+            // Start a full visible pass when returning from overlay before Complete unlocks.
+            clock.startTime = clock.pausedAt ?? CACurrentMediaTime()
+            fullSplitStartsAt = 0
+        }
     }
 }
 

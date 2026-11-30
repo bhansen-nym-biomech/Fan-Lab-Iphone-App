@@ -529,9 +529,8 @@ struct BenchmarkScreen: View {
         if model.playbackPage == .matching {
             if let entry = model.reel {
                 MatchReelView(motion: entry.swing.motion, battingSide: entry.swing.battingSide,
-                              match: entry.match, username: swingMatchUsername) {
-                    model.returnToSoloReplay()
-                }
+                              match: entry.match, username: swingMatchUsername,
+                              onBack: model.returnToSoloReplay, onComplete: model.cancelMatch)
             } else {
                 VStack(spacing: 16) {
                     if let error = model.matchError {
@@ -540,10 +539,14 @@ struct BenchmarkScreen: View {
                     } else {
                         ProgressView("Finding your Met…")
                     }
-                    Button("Back to your 3D swing") { model.returnToSoloReplay() }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.black.ignoresSafeArea())
+                .preferredColorScheme(.dark)
+                .overlay(alignment: .topLeading) {
+                    MatchStoryBackButton(action: model.returnToSoloReplay)
+                        .padding(.leading, 8).padding(.top, 12)
+                }
             }
         } else {
             SwingReplayIntro(swing: swing, rig: replayRig,

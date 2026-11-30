@@ -104,16 +104,23 @@ winning similarity as a rounded percentage. Both the query and references use
 Redshift checkpoint 28,720. Reference poses and portraits are bundled for
 offline use. The overlay aligns peak bat-tip speed and the rear ankles at the
 first shared frame. When batting sides differ, the overlay labels the mirrored
-reference. **3D replay** returns to the original take.
+reference.
 
 In the comparison, your username appears on the left. The matched player’s
 portrait, name and match percentage appear on the right. Set your local name
-from **… → Edit username**. An empty profile displays **You**.
+from **… → Edit username**. An empty profile displays **You**. The Mets logo
+sits between the two names. Thin progress bars at the top follow matching,
+the reveal, the side-by-side preview, the overlay preview and the final
+comparison. **Back** steps through these stages and returns to your solo 3D
+swing from the first stage.
 Drag the hitters to orbit and pinch to zoom. Tap the scene to show or hide the
 bottom playback controls. The scrubber seeks both swings together.
 The comparison plays side by side, shows one aligned overlay pass and settles
-with your swing on the left and the matched swing on the right. **3D overlay**
-and **Side by side** switch views at the current playhead and camera angle.
+with your swing on the left and the matched swing on the right. Tap **3D
+overlay** on the center divider to align the swings or **Side by side** in
+the lower left to split them again. **Complete** appears in the lower right
+after one full pass of the final split and returns to your swing results.
+Switching back to the split before that first pass finishes restarts it.
 
 Generated files live in the existing gitignored `build-openside/` directory.
 Rerun the generator after changing benchmark Swift sources: it takes a source

@@ -53,7 +53,7 @@ The archive includes the handoff's Ultralytics AGPL-3.0 notice for the two R2 de
 
 ### What to Test
 
-To try a sample, open **Film Room → Choose a clip**. Select **Bruin**, turn on **Swing Match** and tap **Run sample swing**. After the clip plays, check that the app displays a matched player, a percentage and the two swings overlaid. Try **3D replay** and **Camera** to return to capture.
+To try a sample, open **Film Room → Choose a clip**. Select **Bruin**, turn on **Swing Match** and tap **Run sample swing**. Watch the progress bars advance through the match reveal and previews. Check that the final comparison shows you on the left and the matched hitter on the right. Tap **3D overlay** on the divider, then **Side by side** in the lower left. Try **Back** to revisit a stage. After one full pass of the final side-by-side view, tap **Complete** to return to your results.
 
 Use an iPhone running iOS 18 or later. Open MetsMocap in landscape with the top of the phone on your left. Have someone film from the hitter's open side with their feet and bat fully in view. Set the batting side and turn on **Swing Match**. Start the countdown and swing once on cue.
 
