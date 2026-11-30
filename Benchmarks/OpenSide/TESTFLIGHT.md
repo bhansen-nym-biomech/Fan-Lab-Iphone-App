@@ -1,0 +1,48 @@
+# MetsMocap team and invited TestFlight testers
+
+MetsMocap is a landscape iPhone beta for recording a hitter, rebuilding the swing in 3D and comparing it with a Mets hitter average. Capture, inference and matching run on the phone. The beta has its own app identity and local swing history.
+
+| App | Bundle ID |
+| --- | --- |
+| MetsMocap beta | `com.nymets.metsmocap` |
+| Open Side development install | `com.nymets.fanlab.openside.dev` |
+| Fan Lab development install | `com.nymets.fanlab.dev` |
+
+## Prepare the archive
+
+Use the private AppleHitting handoff, replay rig package and matching library approved for the tester group. Keeping these outside Git also lets the same source build with different authorized asset sets. From the Fan Lab repository root, set `APPLE_HITTING`, `REPLAY_RIGS` and `MATCH_LIBRARY` to those three private directories and set `APPLE_TEAM_ID` to the program team's identifier. Set `BUILD_NUMBER` to an unused positive build number for version 1.0.
+
+```sh
+python3 Benchmarks/OpenSide/generate_project.py \
+  --testflight --build-number "$BUILD_NUMBER" \
+  --package-root "$APPLE_HITTING" --rigs "$REPLAY_RIGS" \
+  --match-library "$MATCH_LIBRARY" --redshift-cpu-only
+
+xcodebuild -project build-openside-testflight/FanLabOpenSideBenchmark.xcodeproj \
+  -scheme FanLabOpenSideBenchmark -configuration Release \
+  -destination 'generic/platform=iOS' DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+  -archivePath build-openside-testflight/MetsMocap.xcarchive archive
+
+python3 Benchmarks/OpenSide/verify_beta_archive.py \
+  build-openside-testflight/MetsMocap.xcarchive --require-match
+```
+
+The generator verifies the model and rig manifests and checks that the roster embeddings use the reconstruction checkpoint. Supply `--studio-image /path/to/approved.png` for a custom backdrop. Pass `--app-icon /path/to/approved.png` to use the project artwork. Xcode receives a 1024-pixel opaque composite with its shape and proportions preserved. Private artwork stays in the ignored build directory. Version 1.0 starts at build 11 by default. If the Apple team registers a different explicit identifier, pass the same `--bundle-id` to the generator and archive checker.
+
+This build includes the hitter detector, RTMPose-L, bat detector and Redshift checkpoint 28,720. The full matching build includes the private roster averages, portraits, rig meshes and Mets graphics. The generator omits Film Room samples, validation swings and their filenames. The beta starts on Camera. Permission prompts cover camera capture and landscape orientation. Swing reports and the optional username are stored in the app sandbox. Files sharing is off in the beta.
+
+The archive includes the handoff's Ultralytics AGPL-3.0 notice for the two R2 detectors, the MMPose Apache-2.0 text and the RTMPose checkpoint notice. The upstream weight archive supplied no separate weight license. Confirm with the Mets model and content owners which invited audience can receive these weights, player imagery, roster averages and meshes. [Model rights and licensing](https://www.ultralytics.com/license)
+
+## Invite testers
+
+1. Select the Mets organization in the Apple Developer account. Register the explicit identifier `com.nymets.metsmocap` if it is available. In App Store Connect, open **My Apps → + → New App**. Enter **MetsMocap**, iOS, English (U.S.), the registered bundle ID and a unique internal SKU. Choose **Limited Access** for the appropriate app team. An Account Holder, Admin or App Manager can create the app record. [Register an App ID](https://developer.apple.com/help/account/identifiers/register-an-app-id/) · [Create an app record](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/)
+2. In Xcode Organizer choose **Distribute App → TestFlight & App Store**, sign with the same organization, and upload the archive once. That processed build can serve internal testers first and external testers after beta approval. Selecting **TestFlight Internal Only** would restrict the build to App Store Connect users. Uploading a build makes it available for TestFlight setup. Public App Store release requires a separate submission. [Xcode distribution workflow](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases/)
+3. In **MetsMocap → TestFlight**, create an internal group, add the processed build to it for the team smoke test and paste the instructions below. The group can include App Store Connect users who have access to the app. Apple expires a TestFlight build after 90 days. [Internal testers](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers)
+4. Under **Test Information**, enter the beta description, a monitored feedback address, and a reachable beta-review contact with email and phone. The app uses camera capture without an account. Include the capture instructions in review notes and provide the organization's accessible privacy policy URL. The app's **… → Privacy** explains its on-device handling. [Apple test information](https://developer.apple.com/help/app-store-connect/test-a-beta-version/provide-test-information/)
+5. Once the model and content owners clear the invited audience, create an **External Testing** group, select that same build and submit it for TestFlight App Review. Keep public invitation links disabled. After approval, invite recipients by email. They install Apple's TestFlight app on their iPhones and accept the invitation. They do not need a paid developer membership or an App Store Connect user role. Membership and public App Store availability are separate. [External TestFlight testing](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers)
+
+### What to Test
+
+Use an iPhone running iOS 18 or later. Open MetsMocap in landscape with the top of the phone on your left. Have someone film from the hitter's open side with their feet and bat fully in view. Set the batting side and turn on **Swing Match**. Start the countdown and swing once on cue.
+
+Check the hitter and bat in 3D, the matched Met, the match percentage and the timing of the overlaid swings. Drag to rotate, pinch to zoom, and tap the overlay for playback controls. Turn Swing Match off for a second take to test the regular replay. When reporting a problem, include the iPhone model, iOS version, build number and which step failed. TestFlight feedback can include a screenshot if you choose to send one.

@@ -13,7 +13,9 @@ struct BenchmarkFailure: LocalizedError {
 struct BenchmarkConfiguration: Decodable {
     let packageRelease: String
     let packageManifestSHA256: String
+    let matchLibraryManifestSHA256: String?
     let videoName: String?
+    let fixtureDirectory: String?
     let battingSide: String
     static func load() throws -> Self {
         try JSONDecoder().decode(Self.self, from: Data(contentsOf: resource("benchmark-config", "json")))
@@ -36,6 +38,9 @@ struct BenchmarkMotion: Codable {
     init(_ replay: SwingReplay) throws {
         time_seconds = replay.timeSeconds; positions = replay.positions; bases = replay.bases
         bat_positions = replay.batPositions; embedding = replay.embedding
+        try validate()
+    }
+    func validate() throws {
         let count = time_seconds.count
         guard count > 1, positions.count == count * 78, bases.count == count * 234,
               bat_positions.count == count * 6, embedding.count == 2048,
@@ -55,6 +60,7 @@ struct BenchmarkCompletion {
     let mode: String
     let warmth: String
     let source: String
+    let battingSide: String
 }
 
 /// Called on one background serial worker only. The vendor implementation is unmodified.
@@ -74,8 +80,10 @@ final class BenchmarkPipeline {
         return CACurrentMediaTime() - start
     }
 
-    func video(url: URL, count: Int, side: String, capture: CapturedBenchmark? = nil) throws -> BenchmarkCompletion {
-        guard [60,120].contains(count), let battingSide = SwingBattingSide(rawValue: side) else {
+    func video(url: URL, count: Int, side: String, capture: CapturedBenchmark? = nil,
+               sample: FilmRoomSample? = nil, onProgress: ((Int, Int) -> Void)? = nil) throws -> BenchmarkCompletion {
+        let supportedCount = sample.map { $0.frameCount == count && count >= 2 && capture == nil } ?? [60,120].contains(count)
+        guard supportedCount, let battingSide = SwingBattingSide(rawValue: side) else {
             throw BenchmarkFailure("Use 60 or 120 source frames and side R or L.")
         }
         // Load separately before a saved-video timing boundary. Live capture preloads first.
@@ -110,13 +118,17 @@ final class BenchmarkPipeline {
         let status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA,
             [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &upright)
         guard status == kCVReturnSuccess, let upright else { throw BenchmarkFailure("Cannot allocate upright buffer") }
-        while frames < count, let sample = output.copyNextSampleBuffer() {
+        let readWholeClip = sample != nil
+        var readerSamples = 0, excludedSamples = 0
+        while readWholeClip || frames < count {
+            guard let buffer = output.copyNextSampleBuffer() else { break }
+            readerSamples += 1
             try autoreleasepool {
-                let pts = CMSampleBufferGetPresentationTimeStamp(sample).seconds
-                let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[String: Any]]
+                let pts = CMSampleBufferGetPresentationTimeStamp(buffer).seconds
+                let attachments = CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: false) as? [[String: Any]]
                 guard attachments?.first?[kCMSampleAttachmentKey_DoNotDisplay as String] as? Bool != true,
-                      pts >= 0, pts < duration else { return }
-                guard pts.isFinite, pts > lastPTS, let raw = CMSampleBufferGetImageBuffer(sample) else {
+                      pts >= 0, pts < duration else { excludedSamples += 1; return }
+                guard pts.isFinite, pts > lastPTS, let raw = CMSampleBufferGetImageBuffer(buffer) else {
                     throw BenchmarkFailure("Non-increasing PTS or missing decoded frame")
                 }
                 if frames == 0 { firstPTS = pts }
@@ -128,9 +140,16 @@ final class BenchmarkPipeline {
                 bodyPoints += observation.valid.prefix(12).filter { $0 }.count
                 if observation.valid[12] { batTips += 1 }
                 lastPTS = pts; frames += 1
+                if frames == 1 || frames.isMultiple(of: 5) || frames == count { onProgress?(frames, max(frames, count)) }
             }
         }
-        guard frames == count else { throw reader.error ?? BenchmarkFailure("Video has only \(frames) frames; requested \(count)") }
+        if readWholeClip {
+            guard reader.status == .completed else { throw reader.error ?? BenchmarkFailure("Film Room clip did not finish decoding") }
+            guard frames >= 2 else { throw BenchmarkFailure("Film Room clip has fewer than two displayable frames") }
+            onProgress?(frames, frames)
+        } else if frames != count {
+            throw reader.error ?? BenchmarkFailure("Video has only \(frames) frames; requested \(count)")
+        }
         let finishStart = CACurrentMediaTime()
         let motion = try BenchmarkMotion(engine.finish())
         let finishEnd = CACurrentMediaTime()
@@ -143,6 +162,12 @@ final class BenchmarkPipeline {
             "source_first_pts": firstPTS, "source_last_pts": lastPTS, "source_duration_seconds": lastPTS-firstPTS,
             "source_width": Double(width), "source_height": Double(height),
             "body_point_availability": Double(bodyPoints)/Double(frames*12), "bat_tip_frames": Double(batTips)]
+        if let sample {
+            metrics["source_encoded_frames"] = Double(sample.frames)
+            metrics["source_expected_display_frames"] = Double(sample.frameCount)
+            metrics["reader_sample_buffers"] = Double(readerSamples)
+            metrics["reader_excluded_buffers"] = Double(excludedSamples)
+        }
         if let capture {
             metrics["last_frame_to_file_ready_seconds"] = capture.fileReady-capture.lastFrameArrival
             metrics["capture_interval_seconds"] = capture.duration
@@ -150,7 +175,7 @@ final class BenchmarkPipeline {
         }
         return BenchmarkCompletion(motion: motion, origin: origin, metrics: metrics, frameCount: frames,
             mode: capture == nil ? "saved-video-postcapture-proxy" : "live-camera-end-of-input",
-            warmth: warmth, source: url.lastPathComponent)
+            warmth: warmth, source: url.lastPathComponent, battingSide: side)
     }
 
     func fixture(_ name: String) throws -> BenchmarkCompletion {
@@ -185,6 +210,6 @@ final class BenchmarkPipeline {
         completedFixtureRuns += 1
         return BenchmarkCompletion(motion: motion, origin: origin,
             metrics: ["input_to_reconstruction_seconds": CACurrentMediaTime()-origin],
-            frameCount: clip.time_seconds.count, mode: "fixture-2d-to-3d-only", warmth: warmth, source: name)
+            frameCount: clip.time_seconds.count, mode: "fixture-2d-to-3d-only", warmth: warmth, source: name, battingSide: clip.batting_side)
     }
 }

@@ -1,9 +1,12 @@
 # Open-side iPhone benchmark
 
+For the separately packaged MetsMocap beta and release instructions, see the
+[TestFlight guide](TESTFLIGHT.md).
+
 This is a standalone measurement app, `FanLabOpenSideBenchmark`, with bundle ID
 `com.example.fanlab.opensidebenchmark`. It does not modify or link production Fan
-Lab sources. Its simple joints-and-bat renderer measures first presentation in
-this benchmark, not the production replay UI or genuine bone-mesh rendering cost.
+Lab sources. Replay timing ends at the first presented drawable of the selected
+benchmark rig. Each report identifies the rig that appeared.
 The production app's Apple Vision and November 9 bat models remain separate.
 
 The generator requires the private, extracted `AppleHitting` package. It verifies
@@ -35,6 +38,70 @@ python3 Benchmarks/OpenSide/generate_project.py \
 as `benchmark.mov`; changing the filename does not transcode it. Supply a video
 format AVFoundation can decode, with sufficient frames for the selected count.
 The generator does not download footage or models.
+
+### Film Room samples
+
+Pass `--samples /path/to/local/sample-directory` to bundle a private replay library.
+The directory contains the original clips and a `Samples.json` array. Each record
+includes `id`, `title`, `group`, `side` (L/R), `file`, `frames`, `fps`,
+`durationSeconds`, `startFrame`, `frameCount`, and `sha256`. The generator
+verifies the bundled media against these hashes and records the manifest hash.
+`frames` records the encoded count and `frameCount` the number presented in the
+movie's playback interval. Some exports carry an extra sample at the exact end
+timestamp. Film Room reads the clip to completion and reconstructs its displayable
+frames at their original timestamps. Live capture and fixed-count benchmarks
+continue to require every requested frame.
+Open Side opens in landscape on the Camera screen. Select the hitter's side,
+hold the top of the phone to your left, and tap **Start countdown** to record.
+The **Camera / Film Room** control switches between live capture and saved swings.
+In Film Room, tap **Choose a clip**, then **Run sample swing** to see its 3D replay.
+Saved-video measurements begin when processing starts. Camera mode measures from
+delivery of the final captured frame.
+
+On the iPhone 13 Pro Max, the stock Redshift CPU/GPU configuration aborted during the
+first saved-swing prediction in Metal's dynamic tensor allocation. Build this local
+phone variant with `--redshift-cpu-only`. This selects CPU for the reconstruction
+adapter. The weights, hitter detector, RTMPose-L and bat tracker retain the package
+configuration. Each report's build provenance records the Redshift compute units and
+the digest of the adapter actually compiled.
+
+### 3D replay
+
+Pass `--rigs /path/to/ReplayRigs` to include the checked Mets Man and anatomical
+skeleton resources. The generator verifies their SHA256SUMS before bundling them.
+In replay, select **Mets Man**, **Skeleton** or **Joints** on the same timeline.
+Drag the scene to orbit, pinch to zoom, or tap **Reset view** to restore the
+starting camera. The source batting side and the reconstructed knob and tip
+continue to drive the replay.
+
+The replay uses the Swing Match reel’s studio backdrop and lighting. Mets Man
+uses tag blue and the anatomical skeleton uses silver. Both use the original
+Skyline bat mesh in their body color. Its knob and barrel end are placed at
+the two reconstructed endpoints on every frame. The navy backdrop uses the
+halftone sampled from a clear patch at nine seconds in the 4K reel. It is
+supplied by the private asset pack or with `--studio-image`. The starting view includes the circular
+platform under the hitter’s stance, stride and finish. Dragging orbits around
+a fixed pivot, and pinching changes magnification. Switching rigs keeps the
+selected time and camera angle.
+
+**Swing Match** plays after a camera capture or Film Room clip when the switch
+in the header is on. Switch it off for the regular 3D replay. To use a swing you
+already processed, choose **Open last swing** from the top-right menu. From its
+replay, **Play Swing Match** opens the reel again.
+
+The app compares the swing’s whole-motion vector against 15 batting-side
+averages for 14 players in the November 10 Mets roster library. It displays the
+winning similarity as a rounded percentage. Both the query and references use
+Redshift checkpoint 28,720. Reference poses and portraits are bundled for
+offline use. The overlay aligns peak bat-tip speed and the rear ankles at the
+first shared frame. When batting sides differ, the overlay labels the mirrored
+reference. **3D replay** returns to the original take.
+
+In the comparison, your username appears on the left. The matched player’s
+portrait, name and match percentage appear on the right. Set your local name
+from **… → Edit username**. An empty profile displays **You**.
+Drag the hitters to orbit and pinch to zoom. Tap the scene to show or hide the
+bottom playback controls. The scrubber seeks both swings together.
 
 Generated files live in the existing gitignored `build-openside/` directory.
 Rerun the generator after changing benchmark Swift sources: it takes a source

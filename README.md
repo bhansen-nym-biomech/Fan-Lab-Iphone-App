@@ -6,6 +6,12 @@ This imports the existing **version 0.5 / build 7** app. It records a short swin
 
 ## Get the complete project
 
+For the landscape **MetsMocap** camera, Mets Man replay and swing-matching beta,
+use the [Open Side setup](Benchmarks/OpenSide/README.md) and the
+[TestFlight release guide](Benchmarks/OpenSide/TESTFLIGHT.md). This target uses
+the private model and motion-library handoff. The `FanLab` scheme below builds
+the original app.
+
 Use a Mac with Xcode and an iPhone on **iOS 18 or later**. The import is checked with Xcode 26.6 / iOS 26.5 SDK. Install [Git LFS](https://git-lfs.com/) before cloning: the model and geometry files are stored in LFS.
 
 ```sh

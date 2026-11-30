@@ -10,6 +10,7 @@ from pathlib import Path, PurePosixPath
 import plistlib
 import re
 import shutil
+import subprocess
 import sys
 
 NAME = "FanLabOpenSideBenchmark"
@@ -94,11 +95,42 @@ def quote(value: object) -> str:
     return json.dumps(str(value), ensure_ascii=True)
 
 
+def bundle_samples(root: Path, target: Path) -> str:
+    manifest = safe_member(root, "Samples.json")
+    rows = json.loads(manifest.read_text())
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("Expected a nonempty list in Samples.json")
+    entries = {}
+    sample_ids = set()
+    for row in rows:
+        name, sample_id = row["file"], row["id"]
+        if name != Path(name).name or Path(name).suffix.lower() not in (".mov", ".mp4", ".m4v"):
+            raise ValueError(f"Invalid sample filename: {name}")
+        if name in entries or not sample_id or sample_id in sample_ids:
+            raise ValueError(f"Duplicate or empty sample identity: {sample_id}, {name}")
+        if row["side"] not in ("L", "R") or not 0 <= row["startFrame"] < row["frames"]:
+            raise ValueError(f"Invalid source side or start for sample {sample_id}")
+        if row["startFrame"] != 0 or row["frameCount"] < 2 or row["frames"] < 2:
+            raise ValueError(f"Film Room requires a complete playable source clip: {sample_id}")
+        sample_ids.add(sample_id)
+        entries[name] = row["sha256"]
+    manifest_hash = sha256(manifest)
+    entries["Samples.json"] = manifest_hash
+    if target.is_symlink():
+        raise ValueError("Sample output directory must not be a symlink")
+    if target.exists():
+        shutil.rmtree(target)
+    for name in entries:
+        copy_verified(root, name, target / name, entries)
+    return manifest_hash
+
+
 def array(values: list[str]) -> str:
     return "(" + ",".join(values) + ("," if values else "") + ")"
 
 
-def write_project(output: Path, sources: list[Path], resources: list[Path], models: list[Path]) -> None:
+def write_project(output: Path, sources: list[Path], resources: list[Path], models: list[Path],
+                  testflight: bool, build_number: int, bundle_id: str) -> None:
     objects: dict[str, str] = {}
 
     def uid(key: str) -> str:
@@ -114,6 +146,7 @@ def write_project(output: Path, sources: list[Path], resources: list[Path], mode
         relative = path.relative_to(output).as_posix()
         kind = ("sourcecode.swift" if path.suffix == ".swift" else
                 "folder.mlpackage" if path.suffix == ".mlpackage" else
+                "folder.assetcatalog" if path.suffix == ".xcassets" else
                 "folder" if path.is_dir() else
                 "text.json" if path.suffix == ".json" else
                 "video.quicktime" if path.suffix == ".mov" else "text")
@@ -134,18 +167,20 @@ def write_project(output: Path, sources: list[Path], resources: list[Path], mode
               obj("resources", "{isa=PBXResourcesBuildPhase;buildActionMask=2147483647;files="
                   + array(resource_builds) + ";runOnlyForDeploymentPostprocessing=0;}")]
     settings = {
-        "PRODUCT_NAME": "$(TARGET_NAME)", "PRODUCT_BUNDLE_IDENTIFIER": "com.example.fanlab.opensidebenchmark",
+        "PRODUCT_NAME": "$(TARGET_NAME)", "PRODUCT_BUNDLE_IDENTIFIER": bundle_id,
         "SDKROOT": "iphoneos", "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator",
         "IPHONEOS_DEPLOYMENT_TARGET": "18.0", "TARGETED_DEVICE_FAMILY": "1",
         "SWIFT_VERSION": "5.0", "SWIFT_OPTIMIZATION_LEVEL": "-O",
         "SWIFT_COMPILATION_MODE": "wholemodule", "DEBUG_INFORMATION_FORMAT": "dwarf-with-dsym",
         "CODE_SIGN_STYLE": "Automatic", "DEVELOPMENT_TEAM": "",
         "GENERATE_INFOPLIST_FILE": "NO", "INFOPLIST_FILE": "Info.plist",
-        "CURRENT_PROJECT_VERSION": "1", "MARKETING_VERSION": "1.0",
+        "CURRENT_PROJECT_VERSION": str(build_number), "MARKETING_VERSION": "1.0",
         "SUPPORTS_MACCATALYST": "NO", "ENABLE_USER_SCRIPT_SANDBOXING": "YES",
         "CLANG_ENABLE_MODULES": "YES", "CLANG_ENABLE_OBJC_ARC": "YES",
         "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/Frameworks",
     }
+    if testflight:
+        settings["ASSETCATALOG_COMPILER_APPICON_NAME"] = "AppIcon"
     config = obj("release", "{isa=XCBuildConfiguration;name=Release;buildSettings={"
                  + "".join(key + "=" + quote(value) + ";" for key, value in settings.items()) + "};}")
     configs = obj("configs", "{isa=XCConfigurationList;buildConfigurations=" + array([config])
@@ -181,17 +216,20 @@ def write_project(output: Path, sources: list[Path], resources: list[Path], mode
     schemes.mkdir(parents=True, exist_ok=True)
     (schemes / (NAME + ".xcscheme")).write_text(scheme)
     info = {
-        "CFBundleDevelopmentRegion": "en", "CFBundleDisplayName": "Open Side Benchmark",
+        "CFBundleDevelopmentRegion": "en", "CFBundleDisplayName": "MetsMocap" if testflight else "Open Side Benchmark",
         "CFBundleExecutable": "$(EXECUTABLE_NAME)", "CFBundleIdentifier": "$(PRODUCT_BUNDLE_IDENTIFIER)",
         "CFBundleInfoDictionaryVersion": "6.0", "CFBundleName": "$(PRODUCT_NAME)",
         "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "$(MARKETING_VERSION)",
         "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)", "LSRequiresIPhoneOS": True,
         "NSCameraUsageDescription": "Record benchmark frames to measure on-device swing reconstruction.",
         "NSMotionUsageDescription": "Verify the benchmark camera stays in its supported upright landscape orientation.",
-        "UILaunchScreen": {}, "UIFileSharingEnabled": True, "LSSupportsOpeningDocumentsInPlace": True,
-        "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
+        "UILaunchScreen": {}, "UIFileSharingEnabled": not testflight, "LSSupportsOpeningDocumentsInPlace": not testflight,
+        "UISupportedInterfaceOrientations": ["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
         "UIApplicationSceneManifest": {"UIApplicationSupportsMultipleScenes": False},
     }
+    if testflight:
+        # The capture, matching and diagnostics run locally using Apple frameworks.
+        info["ITSAppUsesNonExemptEncryption"] = False
     (output / "Info.plist").write_bytes(plistlib.dumps(info))
 
 
@@ -199,8 +237,30 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--package-root", type=Path, required=True, help="Private extracted AppleHitting directory")
     parser.add_argument("--video", type=Path, help="Optional private source video; bundled as benchmark.mov")
+    parser.add_argument("--samples", type=Path, help="Local Film Room directory with Samples.json and the source clips")
+    parser.add_argument("--rigs", type=Path, help="Native replay meshes, material resources and SHA256SUMS")
+    parser.add_argument("--match-library", type=Path, help="Private roster catalog, pose arrays and SHA256SUMS (requires --rigs)")
+    parser.add_argument("--studio-image", type=Path, help="Optional private replay studio PNG")
+    parser.add_argument("--app-icon", type=Path, help="Private PNG artwork to composite into the TestFlight icon")
+    parser.add_argument("--testflight", action="store_true", help="Generate the camera-only internal beta without field fixtures or sample clips")
+    parser.add_argument("--bundle-id", help="Explicit App ID for the Apple team (TestFlight defaults to com.nymets.metsmocap)")
+    parser.add_argument("--build-number", type=int, help="Positive CFBundleVersion (default 10 for local builds, 11 for the beta)")
+    parser.add_argument("--redshift-cpu-only", action="store_true",
+                        help="Use CPU for the 3D model on phones where the dynamic Metal graph aborts")
     parser.add_argument("--side", choices=("R", "L"), default="R")
     args = parser.parse_args()
+    build_number = args.build_number if args.build_number is not None else (11 if args.testflight else 10)
+    bundle_id = args.bundle_id or ("com.nymets.metsmocap" if args.testflight else "com.example.fanlab.opensidebenchmark")
+    if not re.fullmatch(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", bundle_id):
+        parser.error("--bundle-id must be an explicit reverse-DNS bundle identifier")
+    if build_number <= 0:
+        parser.error("--build-number must be positive")
+    if args.testflight and (args.video or args.samples):
+        parser.error("--testflight excludes --video and --samples")
+    if args.app_icon and not args.testflight:
+        parser.error("--app-icon is available for --testflight")
+    if args.match_library and not args.rigs:
+        parser.error("--match-library requires --rigs")
     package = args.package_root.expanduser().resolve(strict=True)
     entries, manifest_hash = verify_package(package)
     release_path = safe_member(package, "RELEASE.json")
@@ -214,10 +274,10 @@ def main() -> None:
     adapters += ["Redshift/Integration/HittingEndpoints.swift", "Redshift/Integration/PhoneSwingGrid.swift"]
     if not adapters or not any(p.startswith("Integration/") for p in adapters):
         raise ValueError("Package has no Integration Swift adapters")
-    output = ROOT / "build-openside"
-    # This is the only generated location. Never remove or modify the private package.
+    output = ROOT / ("build-openside-testflight" if args.testflight else "build-openside")
+    # TestFlight has its own staging directory to keep local films and fixtures out of the archive.
     if output.is_symlink():
-        raise ValueError("build-openside must not be a symlink")
+        raise ValueError("Generated output must not be a symlink")
     output.mkdir(exist_ok=True)
     sources, resources, models = [], [], []
     source_hashes = {}
@@ -230,21 +290,113 @@ def main() -> None:
     for relative in adapters:
         target = output / "Sources/Package" / relative
         copy_verified(package, relative, target, entries)
+        if args.redshift_cpu_only and relative == "Redshift/Integration/HittingEndpoints.swift":
+            stock = "configuration.computeUnits = .cpuAndGPU"
+            adapter = target.read_text()
+            if adapter.count(stock) != 1:
+                raise ValueError("Unrecognized Redshift compute configuration in verified adapter")
+            target.write_text(adapter.replace(stock, "configuration.computeUnits = .cpuOnly"))
         source_hashes[relative] = sha256(target)
         sources.append(target)
     for relative in MODELS:
         target = output / "Models" / Path(relative).name
         copy_verified(package, relative, target, entries)
         models.append(target)
-    for relative in ("Redshift/Model/scaler.json", "Redshift/Model/schema.json", "RELEASE.json", "Redshift/Validation/field"):
+    metadata = ["Redshift/Model/scaler.json", "Redshift/Model/schema.json", "RELEASE.json"]
+    if not args.testflight:
+        metadata.append("Redshift/Validation/field")
+    for relative in metadata:
         target = output / "Resources" / Path(relative).name
         copy_verified(package, relative, target, entries)
         resources.append(target)
     checksums = output / "Resources/SHA256SUMS"
-    shutil.copyfile(package / "SHA256SUMS", checksums)
-    if sha256(checksums) != manifest_hash:
-        raise ValueError("SHA256SUMS changed during generation")
+    icon_source_hash = None
+    package_files = entries
+    if args.testflight:
+        acknowledgments = ("Licenses/R2-Ultralytics-AGPL-3.0.txt", "Notices/MMPose-APACHE-2.0.txt", "Notices/RTMPose.md")
+        for relative in acknowledgments:
+            target = output / "Resources" / Path(relative).name
+            copy_verified(package, relative, target, entries)
+            resources.append(target)
+        for relative in ("Assets/Beta.xcassets", "PrivacyInfo.xcprivacy"):
+            source = HERE / relative
+            target = output / "Resources" / source.name
+            if source.is_dir():
+                shutil.copytree(source, target, dirs_exist_ok=True)
+            else:
+                shutil.copyfile(source, target)
+            resources.append(target)
+        if args.app_icon:
+            icon = args.app_icon.expanduser().resolve(strict=True)
+            if icon.suffix.lower() != ".png":
+                raise ValueError("--app-icon must name a PNG")
+            icon_source_hash = sha256(icon)
+            subprocess.run(["xcrun", "swift", "-module-cache-path", str(output / "IconModuleCache"),
+                            str(HERE / "Distribution/PrepareAppIcon.swift"), str(icon),
+                            str(output / "Resources/Beta.xcassets/AppIcon.appiconset/MetsMocap.png")],
+                           check=True)
+        # Keep the originating pack digest, but exclude private validation filenames
+        # from the readable receipt and the camera report embedded in the archive.
+        package_files = {k: v for k, v in entries.items() if k in metadata + adapters
+                         or k in acknowledgments or any(k.startswith(model + "/") for model in MODELS)}
+        checksums.write_text("".join(f"{digest}  {name}\n" for name, digest in sorted(package_files.items())))
+    else:
+        shutil.copyfile(package / "SHA256SUMS", checksums)
+        if sha256(checksums) != manifest_hash:
+            raise ValueError("SHA256SUMS changed during generation")
     resources.append(checksums)
+    studio_source = args.studio_image
+    local_studio = HERE / "Assets/ReplayStudio.png"
+    if studio_source is None and not args.testflight and local_studio.is_file():
+        studio_source = local_studio
+    studio_hash = None
+    if studio_source is not None:
+        studio_source = studio_source.expanduser().resolve(strict=True)
+        if studio_source.suffix.lower() != ".png":
+            raise ValueError("--studio-image must name a PNG")
+        studio = output / "Resources/ReplayStudio.png"
+        shutil.copyfile(studio_source, studio)
+        studio_hash = sha256(studio)
+        resources.append(studio)
+    sample_manifest_hash = None
+    if args.samples:
+        sample_dir = output / "Resources/FilmRoomSamples"
+        sample_manifest_hash = bundle_samples(args.samples.expanduser().resolve(strict=True), sample_dir)
+        resources.append(sample_dir)
+    rig_manifest_hash = None
+    match_manifest_hash = None
+    if args.rigs:
+        rig_root = args.rigs.expanduser().resolve(strict=True)
+        rig_entries, rig_manifest_hash = verify_package(rig_root)
+        rig_dir = output / "Resources/ReplayRigs"
+        if rig_dir.is_symlink():
+            raise ValueError("Replay rig output must not be a symlink")
+        if rig_dir.exists():
+            shutil.rmtree(rig_dir)
+        for name in rig_entries:
+            copy_verified(rig_root, name, rig_dir / name, rig_entries)
+        resources.append(rig_dir)
+    library = args.match_library
+    local_library = HERE / "Assets/MatchLibrary"
+    if library is None and args.rigs and not args.testflight and local_library.is_dir():
+        library = local_library
+    if library is not None:
+        library = library.expanduser().resolve(strict=True)
+        match_entries, match_manifest_hash = verify_package(library)
+        catalog = json.loads((library / "library.json").read_text())
+        checkpoint = json.loads((package / "Redshift/Model/schema.json").read_text())["checkpoint"]
+        if (catalog["checkpointSHA256"] != checkpoint["source_checkpoint_sha256"]
+                or catalog["checkpointStep"] != checkpoint["source_checkpoint_step"]
+                or catalog["dimension"] != 2048):
+            raise ValueError("Match library and Redshift model use different embedding spaces")
+        match_dir = output / "Resources/MatchLibrary"
+        if match_dir.is_symlink():
+            raise ValueError("Match library output must not be a symlink")
+        if match_dir.exists():
+            shutil.rmtree(match_dir)
+        for name in match_entries:
+            copy_verified(library, name, match_dir / name, match_entries)
+        resources.append(match_dir)
     video_hash = None
     if args.video:
         video = args.video.expanduser().resolve(strict=True)
@@ -260,9 +412,14 @@ def main() -> None:
         "packageRelease": release.get("models", {}).get("redshift", {}).get("release", "AppleHitting"),
         "packageManifestSHA256": manifest_hash, "packageReleaseSHA256": entries["RELEASE.json"],
         "packageReleaseMetadata": release, "videoName": "benchmark.mov" if args.video else None,
-        "videoSHA256": video_hash, "battingSide": args.side, "fixtureDirectory": "field",
-        "defaultMode": "video" if args.video else "fixture-1",
-        "verifiedPackageFiles": len(entries), "packageFileSHA256": entries,
+        "videoSHA256": video_hash, "battingSide": args.side, "fixtureDirectory": None if args.testflight else "field",
+        "sampleManifestSHA256": sample_manifest_hash,
+        "replayRigManifestSHA256": rig_manifest_hash,
+        "matchLibraryManifestSHA256": match_manifest_hash,
+        "replayStudioSHA256": studio_hash, "appIconSourceSHA256": icon_source_hash,
+        "redshiftComputeUnits": "cpuOnly" if args.redshift_cpu_only else "cpuAndGPU",
+        "defaultMode": "camera" if args.testflight else ("video" if args.video else "fixture-1"),
+        "verifiedPackageFiles": len(entries), "packageFileSHA256": package_files,
         "benchmarkSourceSHA256": source_hashes,
         "generatorSHA256": sha256(Path(__file__)),
         "modelPackaging": "Xcode compiles mlpackage; supplied mlmodelc files are not bundled",
@@ -271,7 +428,7 @@ def main() -> None:
     config_path = output / "Resources/benchmark-config.json"
     config_path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n")
     resources.append(config_path)
-    write_project(output, sources, resources, models)
+    write_project(output, sources, resources, models, args.testflight, build_number, bundle_id)
     print(f"Verified {len(entries)} package files; manifest SHA256 {manifest_hash}")
     print(output / (NAME + ".xcodeproj"))
 
@@ -279,6 +436,6 @@ def main() -> None:
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"Generation failed: {error}", file=sys.stderr)
         sys.exit(1)
