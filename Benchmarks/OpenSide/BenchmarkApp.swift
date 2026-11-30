@@ -592,6 +592,10 @@ struct BenchmarkScreen: View {
                         Section("TestFlight feedback") {
                             Text("Apple provides TestFlight testing and crash information to the developer. When you send feedback, you choose what to include. A screenshot can show your swing or username.")
                         }
+                        if let policyURL = URL(string: "https://storage.googleapis.com/mets-p-cc034-baseball-systems-7line-public/metsmocap/privacy.html") {
+                            Link("Read the full privacy policy", destination: policyURL)
+                                .accessibilityIdentifier("fullPrivacyPolicyLink")
+                        }
                     }
                     .navigationTitle("Privacy")
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showPrivacy = false } } }

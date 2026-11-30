@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path, PurePosixPath
 import plistlib
@@ -95,34 +96,52 @@ def quote(value: object) -> str:
     return json.dumps(str(value), ensure_ascii=True)
 
 
-def bundle_samples(root: Path, target: Path) -> str:
-    manifest = safe_member(root, "Samples.json")
-    rows = json.loads(manifest.read_text())
+def sample_entries(root: Path) -> dict[str, str]:
+    manifest = safe_member(root, "Samples.json").read_bytes()
+    rows = json.loads(manifest)
     if not isinstance(rows, list) or not rows:
         raise ValueError("Expected a nonempty list in Samples.json")
     entries = {}
     sample_ids = set()
     for row in rows:
+        if not isinstance(row, dict) or not all(isinstance(row.get(key), str)
+                for key in ("id", "title", "group", "file", "side", "sha256")):
+            raise ValueError("Invalid Film Room sample metadata")
         name, sample_id = row["file"], row["id"]
         if name != Path(name).name or Path(name).suffix.lower() not in (".mov", ".mp4", ".m4v"):
             raise ValueError(f"Invalid sample filename: {name}")
+        if not safe_member(root, name).is_file():
+            raise ValueError(f"Missing Film Room clip: {name}")
         if name in entries or not sample_id or sample_id in sample_ids:
             raise ValueError(f"Duplicate or empty sample identity: {sample_id}, {name}")
+        if not re.fullmatch(r"[0-9a-f]{64}", row["sha256"]):
+            raise ValueError(f"Invalid Film Room clip checksum: {name}")
+        if any(type(row.get(key)) is not int for key in ("startFrame", "frames", "frameCount")):
+            raise ValueError(f"Invalid Film Room frame metadata: {sample_id}")
+        if any(type(row.get(key)) not in (float, int) or not math.isfinite(row[key]) or row[key] <= 0
+               for key in ("fps", "durationSeconds")):
+            raise ValueError(f"Invalid Film Room timing metadata: {sample_id}")
         if row["side"] not in ("L", "R") or not 0 <= row["startFrame"] < row["frames"]:
             raise ValueError(f"Invalid source side or start for sample {sample_id}")
         if row["startFrame"] != 0 or row["frameCount"] < 2 or row["frames"] < 2:
             raise ValueError(f"Film Room requires a complete playable source clip: {sample_id}")
         sample_ids.add(sample_id)
         entries[name] = row["sha256"]
-    manifest_hash = sha256(manifest)
-    entries["Samples.json"] = manifest_hash
+    entries["Samples.json"] = hashlib.sha256(manifest).hexdigest()
+    return entries
+
+
+def bundle_samples(root: Path, target: Path) -> str:
+    entries = sample_entries(root)
+    if target.resolve() == root or target.resolve() in root.parents:
+        raise ValueError("Film Room source and staging directories must be separate")
     if target.is_symlink():
         raise ValueError("Sample output directory must not be a symlink")
     if target.exists():
         shutil.rmtree(target)
     for name in entries:
         copy_verified(root, name, target / name, entries)
-    return manifest_hash
+    return entries["Samples.json"]
 
 
 def array(values: list[str]) -> str:
@@ -242,7 +261,7 @@ def main() -> None:
     parser.add_argument("--match-library", type=Path, help="Private roster catalog, pose arrays and SHA256SUMS (requires --rigs)")
     parser.add_argument("--studio-image", type=Path, help="Optional private replay studio PNG")
     parser.add_argument("--app-icon", type=Path, help="Private PNG artwork to composite into the TestFlight icon")
-    parser.add_argument("--testflight", action="store_true", help="Generate the camera-only internal beta without field fixtures or sample clips")
+    parser.add_argument("--testflight", action="store_true", help="Generate the camera-first beta with optional Film Room samples")
     parser.add_argument("--bundle-id", help="Explicit App ID for the Apple team (TestFlight defaults to com.nymets.metsmocap)")
     parser.add_argument("--build-number", type=int, help="Positive CFBundleVersion (default 10 for local builds, 11 for the beta)")
     parser.add_argument("--redshift-cpu-only", action="store_true",
@@ -255,8 +274,8 @@ def main() -> None:
         parser.error("--bundle-id must be an explicit reverse-DNS bundle identifier")
     if build_number <= 0:
         parser.error("--build-number must be positive")
-    if args.testflight and (args.video or args.samples):
-        parser.error("--testflight excludes --video and --samples")
+    if args.testflight and args.video:
+        parser.error("--testflight excludes the standalone --video benchmark input")
     if args.app_icon and not args.testflight:
         parser.error("--app-icon is available for --testflight")
     if args.match_library and not args.rigs:
@@ -275,7 +294,7 @@ def main() -> None:
     if not adapters or not any(p.startswith("Integration/") for p in adapters):
         raise ValueError("Package has no Integration Swift adapters")
     output = ROOT / ("build-openside-testflight" if args.testflight else "build-openside")
-    # TestFlight has its own staging directory to keep local films and fixtures out of the archive.
+    # Only explicitly selected resources enter the TestFlight target.
     if output.is_symlink():
         raise ValueError("Generated output must not be a symlink")
     output.mkdir(exist_ok=True)
