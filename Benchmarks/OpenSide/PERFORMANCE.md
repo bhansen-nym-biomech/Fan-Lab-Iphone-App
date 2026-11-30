@@ -1,6 +1,6 @@
 # MetsMocap iPhone performance history
 
-This file tracks elapsed time from a completed clip to a validated 3D swing and its matching embedding. Keep each baseline entry when adding a new version.
+Open the [interactive performance report](PERFORMANCE.html) to select a measured step and clip, compare stage timings, and review the optimization history. This Markdown file records the original baseline and measurement method.
 
 ## Version 1.0 · November 30, 2026
 
@@ -72,4 +72,12 @@ The last Bruin result from each build matched exactly after JSON decoding across
    python3 Benchmarks/OpenSide/summarize_performance.py "$RECEIPT_DIR" > performance-summary.json
    ```
 
-4. Add a dated entry above this one. Include the source revision, build numbers, clip identities, counts, first-run time and repeat median and range. Compare the same post-clip boundary, model policies and hardware. Keep private videos, model files and device identifiers out of version control.
+4. Append one step to the HTML report from the app repository root. Supply the receipts for that experiment and describe its output validation, including any differences or an unverified result.
+
+   ```sh
+   python3 Benchmarks/OpenSide/append_performance_step.py "$RECEIPT_DIR" \
+     --title "$STEP_TITLE" --change "$CHANGE_TESTED" --revision "$TESTED_COMMIT" \
+     --date "$MEASUREMENT_DATE" --parity "$OUTPUT_VALIDATION" --conditions "$RUN_CONDITIONS"
+   ```
+
+   Use an ISO date such as `2026-11-30`. The default protocol includes a first run and at least three repeats for each of the original clips. For a shorter series or measured subset, add `--partial`. The HTML labels the partial entry and shows deltas for comparable clips with at least three repeats per step. Commit the updated `Benchmarks/OpenSide/PERFORMANCE.html` alongside the experiment. Private receipts stay on the measurement machine.

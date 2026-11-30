@@ -211,7 +211,8 @@ compute units and assets as the release being measured. The generator verifies
 the private package, inserts timers in its build-local Swift adapter copies,
 and records the resulting source hashes. Run a Film Room clip with
 `-sample CLIP_ID -runs 4` to collect one first prediction and three repeats in
-one app process. See [the versioned performance baseline](PERFORMANCE.md).
+one app process. See the [interactive performance history](PERFORMANCE.html)
+and its [baseline and update instructions](PERFORMANCE.md).
 
 The completed clip receipt records `metrics.inference_profile_version = 1`.
 For each of `hitter`, `body`, `bat` and `redshift`, `*_inference_seconds`
