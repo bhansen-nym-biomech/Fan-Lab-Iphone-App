@@ -88,6 +88,7 @@ struct BenchmarkCompletion {
     let warmth: String
     let source: String
     let battingSide: String
+    var videoReplay: SwingVideoReplay? = nil
 }
 
 /// Called on one background serial worker only. The vendor implementation is unmodified.
@@ -140,6 +141,8 @@ final class BenchmarkPipeline {
         defer { reader.cancelReading() }
         try engine.begin(side: battingSide, width: width, height: height)
         var firstPTS = 0.0, lastPTS = -Double.infinity, frames = 0
+        var videoFrames: [SwingVideoFrame] = []
+        videoFrames.reserveCapacity(count)
         var trackingSeconds = 0.0, bodyPoints = 0, batTips = 0
         var upright: CVPixelBuffer?
         let status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA,
@@ -164,6 +167,7 @@ final class BenchmarkPipeline {
                 let trackingStart = CACurrentMediaTime()
                 let observation = try engine.append(uprightBGRA: upright, presentationSeconds: pts)
                 trackingSeconds += CACurrentMediaTime() - trackingStart
+                videoFrames.append(SwingVideoFrame(observation, width: width, height: height))
                 bodyPoints += observation.valid.prefix(12).filter { $0 }.count
                 if observation.valid[12] { batTips += 1 }
                 lastPTS = pts; frames += 1
@@ -203,7 +207,9 @@ final class BenchmarkPipeline {
         }
         return BenchmarkCompletion(motion: motion, origin: origin, metrics: metrics, frameCount: frames,
             mode: capture == nil ? "saved-video-postcapture-proxy" : "live-camera-end-of-input",
-            warmth: warmth, source: url.lastPathComponent, battingSide: side)
+            warmth: warmth, source: url.lastPathComponent, battingSide: side,
+            videoReplay: SwingVideoReplay(url: url, frames: videoFrames,
+                                          aspectRatio: CGFloat(width) / CGFloat(height)))
     }
 
     func fixture(_ name: String) throws -> BenchmarkCompletion {

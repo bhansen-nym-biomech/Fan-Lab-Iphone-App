@@ -45,6 +45,12 @@ final class ComparisonTests: XCTestCase {
         XCTAssertLessThan(header.frame.midX, player.frame.midX)
 
         let stage = app.descendants(matching: .any)["matchCarouselStage"]
+        let toggle = app.buttons["toggle3DOverlay"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        let overlayPreview = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "overlaid"), object: stage)
+        XCTAssertEqual(XCTWaiter.wait(for: [overlayPreview], timeout: 12), .completed)
+        let splitFinal = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "on the left"), object: stage)
+        XCTAssertEqual(XCTWaiter.wait(for: [splitFinal], timeout: 12), .completed)
         let tap = stage.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.44))
         let slider = app.sliders["matchOverlayScrubber"]
         let playback = app.buttons["pauseMatchOverlay"]
@@ -60,11 +66,30 @@ final class ComparisonTests: XCTestCase {
         let paused = try time(slider)
         XCTAssertGreaterThan(paused.seconds, early.seconds)
         let front = try pixels(stage)
+        let splitEvidence = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        splitEvidence.name = "Side by side · user on left, match on right"
+        splitEvidence.lifetime = .keepAlways
+        add(splitEvidence)
+        toggle.tap()
+        XCTAssertTrue(stage.label.contains("overlaid"))
+        let overlayEvidence = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        overlayEvidence.name = "Aligned overlay at the same frame"
+        overlayEvidence.lifetime = .keepAlways
+        add(overlayEvidence)
+        XCTAssertGreaterThan(changed(front, try pixels(stage)), 0.04)
+        XCTAssertEqual(try time(slider).seconds, paused.seconds)
+        toggle.tap()
+        XCTAssertTrue(stage.label.contains("on the left"))
+        XCTAssertEqual(try time(slider).seconds, paused.seconds)
+        XCTAssertLessThan(changed(front, try pixels(stage)), 0.005)
         let start = stage.coordinate(withNormalizedOffset: CGVector(dx: 0.36, dy: 0.46))
         let end = stage.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.56))
         start.press(forDuration: 0.07, thenDragTo: end)
         let orbited = try pixels(stage)
         XCTAssertGreaterThan(changed(front, orbited), 0.005, "Orbit should change the rendered stage.")
+        toggle.tap()
+        toggle.tap()
+        XCTAssertLessThan(changed(orbited, try pixels(stage)), 0.005, "Switching views must preserve the orbit.")
         stage.pinch(withScale: 1.45, velocity: 1.3)
         XCTAssertGreaterThan(changed(orbited, try pixels(stage)), 0.005)
         app.buttons["resetMatchOrbit"].tap()

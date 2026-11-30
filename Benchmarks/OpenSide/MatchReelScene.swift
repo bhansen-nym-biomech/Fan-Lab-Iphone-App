@@ -19,6 +19,8 @@ struct MatchOverlayTimeline: Equatable {
     func elapsed(for seconds: Double) -> Double {
         min(duration, max(0, seconds)) / speed
     }
+
+    var loopDuration: Double { (duration + finishHold) / speed }
 }
 
 /// The same tracked swing drives every view. The carousel places candidate
@@ -30,46 +32,89 @@ struct MatchReelScene: UIViewRepresentable {
     let phase: MatchReelPhase
     let startTime: CFTimeInterval
     var pausedAt: CFTimeInterval? = nil
+    var split = false
     var onReady: () -> Void = {}
     var onError: (String) -> Void = { _ in }
     var onTimeline: (MatchOverlayTimeline) -> Void = { _ in }
     var onStageTap: () -> Void = {}
+    var onOrbitStart: () -> Void = {}
     var resetOrbitID = 0
 
     func makeCoordinator() -> Renderer { Renderer(self) }
 
-    func makeUIView(context: Context) -> MTKView {
-        let view = MTKView(frame: .zero, device: MTLCreateSystemDefaultDevice())
-        view.colorPixelFormat = .bgra8Unorm_srgb
-        view.depthStencilPixelFormat = .depth32Float
-        view.preferredFramesPerSecond = 60
-        view.isPaused = false
+    final class StageView: UIView {
+        let primary: MTKView
+        let matched: MTKView
+        var split = false {
+            didSet {
+                guard oldValue != split else { return }
+                matched.isHidden = !split
+                setNeedsLayout()
+            }
+        }
+
+        override init(frame: CGRect) {
+            let device = MTLCreateSystemDefaultDevice()
+            primary = MTKView(frame: .zero, device: device)
+            matched = MTKView(frame: .zero, device: device)
+            super.init(frame: frame)
+            for pane in [primary, matched] {
+                pane.colorPixelFormat = .bgra8Unorm_srgb
+                pane.depthStencilPixelFormat = .depth32Float
+                pane.isUserInteractionEnabled = false
+                addSubview(pane)
+            }
+            primary.preferredFramesPerSecond = 60
+            // One display clock submits both panes in the same Metal command buffer.
+            matched.isPaused = true
+            matched.isHidden = true
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            if split {
+                let panes = bounds.divided(atDistance: bounds.width / 2, from: .minXEdge)
+                primary.frame = panes.slice
+                matched.frame = panes.remainder
+            } else {
+                primary.frame = bounds
+            }
+        }
+    }
+
+    func makeUIView(context: Context) -> StageView {
+        let view = StageView(frame: .zero)
         view.isAccessibilityElement = true
         view.accessibilityIdentifier = "matchCarouselStage"
         view.accessibilityLabel = "Mets Man swing carousel"
         context.coordinator.prepare(view)
-        view.delegate = context.coordinator
+        view.primary.delegate = context.coordinator
+        view.matched.delegate = context.coordinator
         return view
     }
 
-    func updateUIView(_ view: MTKView, context: Context) {
+    func updateUIView(_ view: StageView, context: Context) {
         if resetOrbitID != context.coordinator.parent.resetOrbitID { context.coordinator.resetOrbit() }
         context.coordinator.parent = self
-        view.accessibilityCustomActions = phase == .overlay
+        view.split = phase == .comparison && split
+        view.accessibilityCustomActions = phase == .comparison
             ? [UIAccessibilityCustomAction(name: "Toggle playback controls", target: context.coordinator,
                                            selector: #selector(Renderer.activateControls))]
             : nil
         switch phase {
         case .spin: view.accessibilityLabel = "Mets Man swing carousel"
         case .reveal: view.accessibilityLabel = "Matched swing, " + match.winner.name
-        case .overlay: view.accessibilityLabel = "Your swing overlaid with " + match.winner.name
+        case .comparison: view.accessibilityLabel = split ? "Your swing on the left, " + match.winner.name + " on the right" : "Your swing overlaid with " + match.winner.name
         }
     }
 
-    static func dismantleUIView(_ view: MTKView, coordinator: Renderer) {
+    static func dismantleUIView(_ view: StageView, coordinator: Renderer) {
         coordinator.closed = true
-        view.isPaused = true
-        view.delegate = nil
+        view.primary.isPaused = true
+        view.primary.delegate = nil
+        view.matched.delegate = nil
     }
 
     final class Renderer: NSObject, MTKViewDelegate, UIGestureRecognizerDelegate {
@@ -77,12 +122,17 @@ struct MatchReelScene: UIViewRepresentable {
         var closed = false
         private let scene = SCNScene()
         private let camera = SCNNode()
+        private let matchedCamera = SCNNode()
         private var gpu: SCNRenderer?
+        private var matchedGPU: SCNRenderer?
+        private weak var matchedView: MTKView?
+        private var splitFrame: (time: CFTimeInterval, command: MTLCommandBuffer)?
         private var queue: MTLCommandQueue?
         private var wheel: [ReelActor] = []
         private var query: ReelActor?
         private var comparison: ReelAlignment?
         private var previousPhase: MatchReelPhase?
+        private var previousSplit = false
         private var lastSize = CGSize.zero
         private var worldWidth: Float = 4
         private var announced = false
@@ -96,22 +146,30 @@ struct MatchReelScene: UIViewRepresentable {
 
         init(_ parent: MatchReelScene) { self.parent = parent }
 
-        func prepare(_ view: MTKView) {
-            guard let device = view.device, let queue = device.makeCommandQueue() else {
+        func prepare(_ view: StageView) {
+            guard let device = view.primary.device, let queue = device.makeCommandQueue() else {
                 fail("This device could not open the 3D swing reel."); return
             }
             self.queue = queue
             gpu = SCNRenderer(device: device, options: nil)
+            matchedGPU = SCNRenderer(device: device, options: nil)
+            matchedView = view.matched
             scene.background.contents = ReplayStage.backdrop
             ReplayStage.light(scene.rootNode, battingSide: "R")
+            for node in scene.rootNode.childNodes where node.light != nil { node.categoryBitMask = 3 }
             camera.camera = SCNCamera()
             camera.camera?.usesOrthographicProjection = true
             camera.camera?.projectionDirection = .vertical
             camera.camera?.zNear = 0.01
             camera.camera?.zFar = 100
             scene.rootNode.addChildNode(camera)
+            matchedCamera.camera = camera.camera?.copy() as? SCNCamera
+            matchedCamera.camera?.categoryBitMask = 1
+            scene.rootNode.addChildNode(matchedCamera)
             gpu?.scene = scene
             gpu?.pointOfView = camera
+            matchedGPU?.scene = scene
+            matchedGPU?.pointOfView = matchedCamera
             let pan = UIPanGestureRecognizer(target: self, action: #selector(orbit(_:)))
             pan.minimumNumberOfTouches = 1
             pan.maximumNumberOfTouches = 1
@@ -135,6 +193,10 @@ struct MatchReelScene: UIViewRepresentable {
                     let actors = try lineup.map { try ReelActor(motion: $0.motion, side: $0.side) }
                     let user = try ReelActor(motion: swing, side: side)
                     guard let last = actors.last else { throw BenchmarkFailure("No Mets match is available.") }
+                    for (actor, mask) in [(user, 2), (last, 1)] {
+                        actor.root.categoryBitMask = mask
+                        actor.root.enumerateChildNodes { node, _ in node.categoryBitMask = mask }
+                    }
                     let alignment = try ReelAlignment(query: user, winner: last, winnerPeak: match.winner.peakTime)
                     var bounds = ReelBounds()
                     for actor in actors {
@@ -172,7 +234,7 @@ struct MatchReelScene: UIViewRepresentable {
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { lastSize = .zero }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            !closed && announced && parent.phase == .overlay
+            !closed && announced && parent.phase == .comparison
         }
 
         func resetOrbit() {
@@ -183,7 +245,7 @@ struct MatchReelScene: UIViewRepresentable {
         }
 
         @objc fileprivate func activateControls() -> Bool {
-            guard !closed, parent.phase == .overlay else { return false }
+            guard !closed, parent.phase == .comparison else { return false }
             parent.onStageTap()
             return true
         }
@@ -193,6 +255,7 @@ struct MatchReelScene: UIViewRepresentable {
         }
 
         @objc private func orbit(_ gesture: UIPanGestureRecognizer) {
+            if gesture.state == .began { parent.onOrbitStart() }
             guard gesture.state == .changed, let view = gesture.view,
                   view.bounds.width > 0, view.bounds.height > 0 else { return }
             let movement = gesture.translation(in: view)
@@ -203,6 +266,7 @@ struct MatchReelScene: UIViewRepresentable {
         }
 
         @objc private func magnify(_ gesture: UIPinchGestureRecognizer) {
+            if gesture.state == .began { parent.onOrbitStart() }
             guard gesture.state == .changed else { return }
             zoom = min(5, max(0.45, zoom * Float(gesture.scale)))
             gesture.scale = 1
@@ -210,6 +274,15 @@ struct MatchReelScene: UIViewRepresentable {
         }
 
         func draw(in view: MTKView) {
+            if view === matchedView {
+                if let frame = splitFrame, let matchedGPU,
+                   let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable {
+                    matchedGPU.render(atTime: frame.time, viewport: CGRect(origin: .zero, size: view.drawableSize),
+                                      commandBuffer: frame.command, passDescriptor: pass)
+                    frame.command.present(drawable)
+                }
+                return
+            }
             guard !closed, !failed, view.window != nil, UIApplication.shared.applicationState == .active,
                   view.drawableSize.height > 0, view.drawableSize.width > 0,
                   let winner = wheel.last, let query, let comparison,
@@ -218,32 +291,39 @@ struct MatchReelScene: UIViewRepresentable {
             let phase = parent.phase
             let elapsed = announced ? max(0, (parent.pausedAt ?? CACurrentMediaTime()) - parent.startTime) : 0
             let phaseChanged = previousPhase != phase
-            if phaseChanged, phase == .overlay { resetOrbit() }
+            let isComparison = phase == .comparison
+            let split = isComparison && parent.split
+            let layoutChanged = previousSplit != split
+            if phaseChanged, isComparison { resetOrbit() }
             SCNTransaction.begin()
             SCNTransaction.disableActions = true
-            if phaseChanged || lastSize != view.drawableSize || cameraDirty {
-                let isOverlay = phase == .overlay
-                let bounds = isOverlay ? comparison.bounds : wheelBounds
+            if phaseChanged || layoutChanged || lastSize != view.drawableSize || cameraDirty {
+                let bounds = isComparison ? comparison.bounds : wheelBounds
                 let aspect = Float(view.drawableSize.width/view.drawableSize.height)
-                let height = max(bounds.halfHeight * 1.10, bounds.halfWidth * (isOverlay ? 1.15 : 1.08) / aspect)
-                camera.camera?.orthographicScale = Double(max(height, 0.1) / (isOverlay ? zoom : 1))
+                let height = max(bounds.halfHeight * 1.10, bounds.halfWidth * (isComparison ? 1.15 : 1.08) / aspect)
+                let scale = Double(max(height, 0.1) / (isComparison ? zoom : 1))
+                camera.camera?.orthographicScale = scale
+                camera.camera?.categoryBitMask = split ? 2 : Int.max
+                matchedCamera.camera?.orthographicScale = scale
                 worldWidth = 2 * height * aspect
-                let focus = isOverlay ? bounds.pivot : SIMD3<Float>(0, bounds.middle.y/ReelBounds.cameraUp.y, 0)
-                let direction = isOverlay
+                let focus = isComparison ? bounds.pivot : SIMD3<Float>(0, bounds.middle.y/ReelBounds.cameraUp.y, 0)
+                let direction = isComparison
                     ? SIMD3<Float>(sin(yaw)*cos(elevation), sin(elevation), cos(yaw)*cos(elevation))
                     : ReelBounds.cameraDirection
                 camera.simdPosition = focus + direction * 12
                 camera.look(at: SCNVector3(focus), up: SCNVector3(0,1,0), localFront: SCNVector3(0,0,-1))
+                matchedCamera.simdTransform = camera.simdTransform
                 lastSize = view.drawableSize
                 cameraDirty = false
             }
-            if phaseChanged {
-                query.root.isHidden = phase != .overlay
-                query.setAppearance(blue: false, ghost: true)
+            if phaseChanged || layoutChanged {
+                query.root.isHidden = !isComparison
+                query.setAppearance(blue: false, ghost: isComparison && !split)
                 winner.setAppearance(blue: phase != .spin, ghost: false)
                 previousPhase = phase
+                previousSplit = split
             }
-            if phase == .overlay {
+            if isComparison {
                 for actor in wheel { actor.root.isHidden = actor !== winner }
                 let clock = comparison.clock(after: elapsed)
                 winner.show(time: comparison.winnerPeak + clock, transform: comparison.winnerTransform)
@@ -272,11 +352,17 @@ struct MatchReelScene: UIViewRepresentable {
                 }
             }
             SCNTransaction.commit()
-            if phaseChanged { SCNTransaction.flush() }
-            gpu.render(atTime:CACurrentMediaTime(), viewport:CGRect(origin:.zero,size:view.drawableSize),
+            if phaseChanged || layoutChanged { SCNTransaction.flush() }
+            let renderTime = CACurrentMediaTime()
+            gpu.render(atTime:renderTime, viewport:CGRect(origin:.zero,size:view.drawableSize),
                 commandBuffer:command, passDescriptor:pass)
-            if phaseChanged {
-                let label = String(describing: phase)
+            if split, let matchedView {
+                splitFrame = (renderTime, command)
+                matchedView.draw()
+                splitFrame = nil
+            }
+            if phaseChanged || layoutChanged {
+                let label = isComparison ? (split ? "sideBySide" : "overlay") : String(describing: phase)
                 let name = parent.match.winner.name
                 let count = wheel.filter { !$0.root.isHidden }.count + (query.root.isHidden ? 0 : 1)
                 command.addCompletedHandler { buffer in

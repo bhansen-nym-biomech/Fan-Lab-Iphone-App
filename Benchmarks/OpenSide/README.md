@@ -89,10 +89,12 @@ platform under the hitter’s stance, stride and finish. Dragging orbits around
 a fixed pivot, and pinching changes magnification. Switching rigs keeps the
 selected time and camera angle.
 
-**Swing Match** plays after a camera capture or Film Room clip when the switch
-in the header is on. Switch it off for the regular 3D replay. To use a swing you
-already processed, choose **Open last swing** from the top-right menu. From its
-replay, **Play Swing Match** opens the reel again.
+After processing a camera capture or Film Room clip, the app plays the source
+video fullscreen at half speed with the tracked body and bat drawn over it.
+It then plays the reconstructed swing at quarter speed with the video in a
+synchronized inset. Both stages have pause and advance controls. With **Swing
+Match** enabled, matching follows the solo 3D pass. **Open last swing** in the
+top-right menu opens a saved reconstruction directly in 3D.
 
 The app compares the swing’s whole-motion vector against 15 batting-side
 averages for 14 players in the November 10 Mets roster library. It displays the
@@ -107,6 +109,9 @@ portrait, name and match percentage appear on the right. Set your local name
 from **… → Edit username**. An empty profile displays **You**.
 Drag the hitters to orbit and pinch to zoom. Tap the scene to show or hide the
 bottom playback controls. The scrubber seeks both swings together.
+The comparison plays side by side, shows one aligned overlay pass and settles
+with your swing on the left and the matched swing on the right. **3D overlay**
+and **Side by side** switch views at the current playhead and camera angle.
 
 Generated files live in the existing gitignored `build-openside/` directory.
 Rerun the generator after changing benchmark Swift sources: it takes a source
@@ -210,6 +215,9 @@ report marks `visibleMeasurementValid: false`, and no
 rendering visually but cannot supply a physical-device presentation time.
 `input_to_first_render_submission_seconds` is a CPU marker immediately after
 encoding and before command-buffer commit; it is not a GPU execution timestamp.
+For the fullscreen sequence, the input-to-visible-3D interval includes the 2D
+replay. The physical-device report also gives `replay_3d_open_to_first_visible_seconds`
+from the moment the 3D screen opens.
 
 Reports are written to `Documents/OpenSide/<run UUID>.json`, with `latest.json`
 and `latest-motion.json` convenience copies. Copy these from the app container

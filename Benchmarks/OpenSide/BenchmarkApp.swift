@@ -25,6 +25,10 @@ enum SwingInputMode: String, CaseIterable {
     case filmRoom = "Film Room"
 }
 
+enum SwingPlaybackPage {
+    case capture, replay, soloReplay, matching
+}
+
 struct PresentedSwingMatch: Identifiable {
     let id: UUID
     let swing: BenchmarkCompletion
@@ -63,6 +67,7 @@ final class BenchmarkModel: ObservableObject {
     @Published var cameraSide = "R"
     @Published var preparingPreview = false
     @Published var finishedSwing: UUID?
+    @Published var playbackPage = SwingPlaybackPage.capture
     @Published var reel: PresentedSwingMatch?
     @Published var loadingMatch = false
     @Published var matchingAvailable = false
@@ -77,6 +82,7 @@ final class BenchmarkModel: ObservableObject {
     private let worker = DispatchQueue(label: "fanlab.benchmark.inference", qos: .userInitiated)
     private var runID = UUID()
     private var reported = false
+    private var first3DRequestedAt: Double?
     private var backgrounded = false
     private var thermalStart = 0
     private var automaticRuns = 1
@@ -201,7 +207,8 @@ final class BenchmarkModel: ObservableObject {
     }
 
     func visibilityChanged(_ active: Bool) {
-        if busy { if !active { backgrounded = true }; return }
+        if !active && (busy || (completion != nil && !reported)) { backgrounded = true }
+        if busy { return }
         guard launchHandled, inputMode == .camera else { return }
         if active { preparePreview() }
         else { stopPreview() }
@@ -234,6 +241,7 @@ final class BenchmarkModel: ObservableObject {
                 completion = saved
                 time = 0; busy = false; playing = true; status = ""; report = ""
                 finishedSwing = id
+                playbackPage = .replay
             } catch {
                 busy = false
                 status = "Couldn’t open the last swing."
@@ -248,6 +256,7 @@ final class BenchmarkModel: ObservableObject {
         reel = nil
         loadingMatch = false
         matchError = nil
+        playbackPage = .capture
     }
 
     func showMatch() {
@@ -256,6 +265,7 @@ final class BenchmarkModel: ObservableObject {
         matchRequest = id
         matchError = nil
         loadingMatch = true
+        playbackPage = .matching
         Task {
             do {
                 let result = try await work { try engine.result(for: swing.motion.embedding) }
@@ -278,6 +288,11 @@ final class BenchmarkModel: ObservableObject {
         }
     }
 
+    func returnToSoloReplay() {
+        cancelMatch()
+        playbackPage = .soloReplay
+    }
+
     func run(_ mode: String) {
         guard !busy else { return }
         let sample = mode == "sample" ? selectedSample : nil
@@ -288,6 +303,7 @@ final class BenchmarkModel: ObservableObject {
         if mode != "camera" && inputMode == .camera { switchInput(.filmRoom) }
         preview?.pause()
         busy = true; playing = false; completion = nil; reported = false
+        first3DRequestedAt = nil
         progress = nil; runningSample = sample; samplePlaybackEnd = nil
         backgrounded = UIApplication.shared.applicationState != .active
         time = 0; report = ""; runID = UUID(); thermalStart = ProcessInfo.processInfo.thermalState.rawValue
@@ -339,13 +355,12 @@ final class BenchmarkModel: ObservableObject {
                 if mode == "camera" { result.metrics["detector_constructor_load_seconds"] = initialLoad }
                 guard id == runID else { return }
                 completion = result
-                status = "Preparing first visible 3D frame…"
-                Task {
-                    try? await Task.sleep(for: .seconds(15))
-                    if self.runID == id && !self.reported {
-                        self.finish(presented: nil, submitted: nil, callback: CACurrentMediaTime(), error: "No valid Metal presentation timestamp within 15 seconds")
-                    }
+                if automaticRuns <= 1 {
+                    busy = false
+                    finishedSwing = id
+                    playbackPage = .replay
                 }
+                status = "Swing ready"
             } catch {
                 captureVisible = false; capture.stop(); busy = false; progress = nil
                 cameraPermission = AVCaptureDevice.authorizationStatus(for: .video)
@@ -361,6 +376,18 @@ final class BenchmarkModel: ObservableObject {
         finish(presented: presented, submitted: submitted, callback: callback, error: nil, rig: rig)
     }
 
+    func awaitFirst3DFrame(origin: Double) {
+        guard !reported, completion?.origin == origin, first3DRequestedAt == nil else { return }
+        first3DRequestedAt = CACurrentMediaTime()
+        Task {
+            try? await Task.sleep(for: .seconds(15))
+            if !self.reported, self.completion?.origin == origin {
+                self.finish(presented: nil, submitted: nil, callback: CACurrentMediaTime(),
+                            error: "No valid Metal presentation timestamp within 15 seconds of opening 3D replay")
+            }
+        }
+    }
+
     private func finish(presented: Double?, submitted: Double?, callback: Double, error: String?, rig: ReplayRig? = nil) {
         guard !reported, let completion else { return }; reported = true
         let foreground = UIApplication.shared.applicationState == .active && !backgrounded
@@ -368,6 +395,9 @@ final class BenchmarkModel: ObservableObject {
         if let submitted { metrics["input_to_first_render_submission_seconds"] = submitted-completion.origin }
         let valid = presented.map { $0 >= completion.origin && $0 <= callback } == true && foreground && error == nil
         if valid, let presented { metrics["input_to_first_visible_3d_seconds"] = presented-completion.origin }
+        if valid, let presented, let requested = first3DRequestedAt, presented >= requested {
+            metrics["replay_3d_open_to_first_visible_seconds"] = presented - requested
+        }
         if valid, let presented, let samplePlaybackEnd {
             metrics["sample_playback_end_to_first_visible_3d_seconds"] = presented - samplePlaybackEnd
         }
@@ -431,7 +461,6 @@ final class BenchmarkModel: ObservableObject {
             status = "\(completion.frameCount) frames → \(completion.motion.time_seconds.count) poses • \(completion.warmth)"
         } catch { status = "Report write failed: \(error.localizedDescription)" }
         busy = false; playing = true
-        if submitted != nil && error == nil && automaticRuns <= 1 { finishedSwing = runID }
         if automaticRuns > 1, let mode = automaticMode {
             automaticRuns -= 1
             Task { try? await Task.sleep(for: .seconds(2)); self.run(mode) }
@@ -465,11 +494,59 @@ struct BenchmarkScreen: View {
     @State private var resetViewID = 0
 
     var body: some View {
+        Group {
+            if let swing = model.completion, model.playbackPage != .capture {
+                playback(swing)
+            } else {
+                captureScreen
+            }
+        }
+        .onAppear { model.startLaunch() }
+        .onChange(of: phase) { _, phase in model.visibilityChanged(phase == .active) }
+    }
+
+    @ViewBuilder private func playback(_ swing: BenchmarkCompletion) -> some View {
+        if model.playbackPage == .matching {
+            if let entry = model.reel {
+                MatchReelView(motion: entry.swing.motion, battingSide: entry.swing.battingSide,
+                              match: entry.match, username: swingMatchUsername) {
+                    model.returnToSoloReplay()
+                }
+            } else {
+                VStack(spacing: 16) {
+                    if let error = model.matchError {
+                        Text(error)
+                        Button("Try Swing Match again") { model.showMatch() }
+                    } else {
+                        ProgressView("Finding your Met…")
+                    }
+                    Button("Back to your 3D swing") { model.returnToSoloReplay() }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.black.ignoresSafeArea())
+            }
+        } else {
+            SwingReplayIntro(swing: swing, rig: replayRig,
+                             matchingEnabled: swingMatchEnabled && model.matchingAvailable,
+                             startAt3D: model.playbackPage == .soloReplay,
+                             onSceneReadyToRender: { model.awaitFirst3DFrame(origin: swing.origin) },
+                             onFirst3D: { presented, submitted, callback, rig in
+                                 model.firstPresented(presented, submitted: submitted, callback: callback,
+                                                      origin: swing.origin, rig: rig)
+                             }, onFinish: {
+                                 if swingMatchEnabled && model.matchingAvailable { model.showMatch() }
+                                 else { model.cancelMatch() }
+                             }, onClose: { model.cancelMatch() })
+                .id(swing.origin)
+        }
+    }
+
+    private var captureScreen: some View {
         GeometryReader { geometry in
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String == "MetsMocap"
-                         ? "MetsMocap" : "Open Side").font(.headline)
+                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Open Side")
+                        .font(.headline)
                     Spacer()
                     if model.hasSavedInputs {
                         HStack(spacing: 2) {
@@ -520,18 +597,6 @@ struct BenchmarkScreen: View {
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showPrivacy = false } } }
                 }
             }
-            .fullScreenCover(item: $model.reel) { entry in
-                MatchReelView(motion: entry.swing.motion, battingSide: entry.swing.battingSide, match: entry.match,
-                              username: swingMatchUsername.isEmpty ? "You" : swingMatchUsername) {
-                    model.reel = nil
-                }
-            }
-            .onChange(of: model.finishedSwing) { _, id in
-                if id != nil && swingMatchEnabled { model.showMatch() }
-            }
-            .onChange(of: swingMatchEnabled) { _, enabled in
-                if enabled { model.showMatch() } else { model.cancelMatch() }
-            }
             .alert("Swing Match", isPresented: Binding(get: { model.matchError != nil },
                         set: { if !$0 { model.matchError = nil } })) {
                 Button("OK") { model.matchError = nil }
@@ -548,8 +613,6 @@ struct BenchmarkScreen: View {
             } message: {
                 Text("This name appears beside your swing on this phone.")
             }
-            .onAppear { model.startLaunch() }
-            .onChange(of: phase) { _, phase in model.visibilityChanged(phase == .active) }
     }
 
     private func modeButton(_ mode: SwingInputMode) -> some View {
@@ -603,6 +666,7 @@ struct BenchmarkScreen: View {
                 model.firstPresented(presented, submitted: submitted, callback: callback, origin: result.origin, rig: renderedRig)
             }
             .id(result.origin)
+            .onAppear { model.awaitFirst3DFrame(origin: result.origin) }
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(alignment: .topTrailing) {
                 Button { resetViewID += 1 } label: {
@@ -669,6 +733,11 @@ struct BenchmarkScreen: View {
                 if let sample = model.selectedSample, sample.file == result.source {
                     Button("Back to source video", systemImage: "play.rectangle") { model.select(sample) }
                         .disabled(model.busy)
+                }
+                if model.finishedSwing != nil {
+                    Button("Watch swing replay", systemImage: "play.rectangle.fill") {
+                        model.playbackPage = .replay
+                    }.accessibilityIdentifier("watchSwingReplay")
                 }
                 Button(model.inputMode == .camera ? "Record another swing" : "Use phone camera", systemImage: "camera") { model.switchInput(.camera) }
                     .disabled(model.busy)
