@@ -1,0 +1,36 @@
+name: SwingMatchUITests
+options:
+  deploymentTarget:
+    iOS: "18.0"
+targets:
+  TestHost:
+    type: application
+    platform: iOS
+    sources: [TestHost.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.fanlab.matchtests.host
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: 1
+  ComparisonTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [ComparisonTests.swift, FilmRoomReplayTests.swift, RigidBatTrack.swift, RigidBatTrackTests.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.fanlab.matchtests.ui
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: TestHost
+    dependencies:
+      - target: TestHost
+schemes:
+  SwingMatchUITests:
+    build:
+      targets:
+        TestHost: all
+        ComparisonTests: [test]
+    test:
+      targets: [ComparisonTests]
+      environmentVariables:
+        MATCH_TEST_APP_ID: "${MATCH_TEST_APP_ID}"
+        MATCH_TEST_INPUT: "${MATCH_TEST_INPUT}"

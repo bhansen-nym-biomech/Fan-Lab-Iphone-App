@@ -1,0 +1,1220 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>MetsMocap · Pipeline performance</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #132d4c;
+        --blue: #244e75;
+        --muted: #566a79;
+        --line: #d3dce2;
+        --paper: #fafaf7;
+        --orange: #a8471e;
+        --font: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
+        --mono: ui-monospace, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+        scroll-padding-top: 16px;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: var(--paper);
+        font: 15px/1.5 var(--font);
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      figure {
+        margin: 0;
+      }
+      h1,
+      h2,
+      h3 {
+        line-height: 1.13;
+        letter-spacing: -0.035em;
+      }
+      h1 {
+        font-size: clamp(2.55rem, 5vw, 4.5rem);
+        font-weight: 680;
+      }
+      h2 {
+        font-size: clamp(1.45rem, 2.3vw, 1.9rem);
+        font-weight: 660;
+      }
+      a {
+        color: var(--blue);
+        text-underline-offset: 3px;
+      }
+      button,
+      select {
+        font: inherit;
+      }
+      button,
+      select,
+      summary {
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 3px solid #df7d48;
+        outline-offset: 3px;
+      }
+      .wrap {
+        width: min(1180px, calc(100% - 72px));
+        margin-inline: auto;
+      }
+      .top {
+        background: white;
+        border-bottom: 1px solid var(--line);
+      }
+      .top .wrap {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 58px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 1.16rem;
+        letter-spacing: -0.035em;
+        font-weight: 750;
+      }
+      .brand::before {
+        content: "";
+        width: 9px;
+        height: 23px;
+        background: #dc7139;
+        transform: skew(-12deg);
+      }
+      nav {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+      }
+      nav a,
+      nav button {
+        color: var(--ink);
+        font-size: 0.84rem;
+        font-weight: 650;
+        text-decoration: none;
+      }
+      nav button {
+        background: none;
+        border: none;
+        border-left: 1px solid var(--line);
+        padding: 0 0 0 20px;
+      }
+      nav a:hover,
+      nav button:hover {
+        text-decoration: underline;
+      }
+      main {
+        padding: 38px 0 48px;
+      }
+      .kicker,
+      .label,
+      th {
+        font-size: 0.68rem;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        font-weight: 750;
+      }
+      .kicker {
+        color: var(--orange);
+        margin-bottom: 8px;
+      }
+      .label {
+        color: var(--muted);
+      }
+      .lead {
+        font-size: 1.05rem;
+        color: var(--muted);
+        max-width: 76ch;
+        margin-top: 10px;
+      }
+      .filters {
+        display: flex;
+        align-items: end;
+        gap: 16px 22px;
+        flex-wrap: wrap;
+        margin: 23px 0 15px;
+      }
+      .filters label {
+        display: grid;
+        gap: 5px;
+        min-width: 170px;
+      }
+      select {
+        min-width: 0;
+        max-width: 100%;
+        border: 1px solid #adbecc;
+        padding: 8px 25px 8px 11px;
+        color: var(--ink);
+        background: white;
+        border-radius: 4px;
+        font-size: 0.9rem;
+        font-weight: 600;
+      }
+      .context,
+      .caption,
+      figcaption {
+        color: var(--muted);
+        font-size: 0.83rem;
+      }
+      .context {
+        margin: 0 0 9px auto;
+      }
+      .overview {
+        display: grid;
+        grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.8fr);
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        overflow: hidden;
+        background: white;
+      }
+      .hero {
+        background: #102a49;
+        color: white;
+        padding: 24px 28px;
+      }
+      .hero .label {
+        color: #c4d6e3;
+      }
+      .metric {
+        font-size: clamp(2.7rem, 4.6vw, 4rem);
+        line-height: 1.16;
+        letter-spacing: -0.065em;
+        font-weight: 650;
+        margin: 6px 0;
+      }
+      .metric small {
+        font-size: 0.48em;
+        color: #cbdce8;
+        font-weight: 520;
+      }
+      .range {
+        color: #d3e1ea;
+        font-size: 0.83rem;
+      }
+      .stats {
+        margin: 16px 0 0;
+        padding: 12px 0 0;
+        border-top: 1px solid #435f77;
+        display: grid;
+        gap: 4px;
+      }
+      .stats div {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+      }
+      .stats dt,
+      .stats dd {
+        margin: 0;
+        font-size: 0.82rem;
+      }
+      .stats dt {
+        color: #c6d6e3;
+      }
+      .stats dd {
+        font-weight: 650;
+        text-align: right;
+      }
+      .chart {
+        padding: 24px 28px 18px;
+        min-width: 0;
+      }
+      .chart-head,
+      .section-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .chart-head h2 {
+        font-size: 1.3rem;
+      }
+      .legend {
+        display: flex;
+        gap: 10px;
+        font-size: 0.73rem;
+        color: var(--muted);
+      }
+      .legend span::before {
+        content: "";
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        margin-right: 4px;
+        background: #245882;
+      }
+      .legend span:last-child::before {
+        background: #a7c0d3;
+      }
+      .plot {
+        display: grid;
+        gap: 12px;
+        margin: 18px 0 10px;
+      }
+      .bar-row {
+        display: grid;
+        grid-template-columns: minmax(90px, 0.63fr) minmax(55px, 1.8fr) 58px;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.84rem;
+      }
+      .bar-row strong {
+        font: 620 0.78rem var(--mono);
+        text-align: right;
+      }
+      .track {
+        height: 12px;
+        background: #eff3f6;
+        overflow: hidden;
+      }
+      .block {
+        height: 100%;
+        background: #a7c0d3;
+      }
+      .fill {
+        height: 100%;
+        background: #245882;
+      }
+      .section {
+        margin-top: 32px;
+      }
+      .section-head {
+        margin-bottom: 13px;
+      }
+      .table-wrap {
+        overflow-x: auto;
+        border-top: 2px solid var(--blue);
+        background: white;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-variant-numeric: tabular-nums;
+      }
+      th,
+      td {
+        padding: 9px 12px;
+        text-align: right;
+        border-bottom: 1px solid var(--line);
+      }
+      th {
+        font-size: 0.65rem;
+        background: #f0f4f6;
+        color: var(--muted);
+        line-height: 1.4;
+      }
+      td {
+        font-size: 0.87rem;
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+      }
+      td:first-child {
+        font-weight: 650;
+      }
+      .note {
+        background: #eaf0f4;
+        color: #344e65;
+        padding: 11px 14px;
+        margin: 12px 0;
+        font-size: 0.84rem;
+      }
+      .note[hidden] {
+        display: none;
+      }
+      .history td,
+      .history th {
+        text-align: left;
+        vertical-align: top;
+      }
+      .history td:last-child,
+      .history th:last-child {
+        text-align: right;
+      }
+      .history button {
+        font-weight: 700;
+        background: none;
+        color: var(--blue);
+        border: none;
+        padding: 0;
+        text-align: left;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .history small {
+        color: var(--muted);
+        display: block;
+        margin-top: 3px;
+        font-weight: 450;
+      }
+      .history tr[aria-current="true"] td:first-child {
+        box-shadow: inset 3px 0 #db763b;
+      }
+      .meta {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px 32px;
+        margin: 14px 0 0;
+      }
+      .meta dt {
+        color: var(--muted);
+        font-size: 0.76rem;
+        font-weight: 700;
+      }
+      .meta dd {
+        margin: 2px 0 0;
+        font-size: 0.88rem;
+        overflow-wrap: anywhere;
+      }
+      details {
+        padding: 13px 0;
+        border-top: 1px solid var(--line);
+      }
+      details:last-child {
+        border-bottom: 1px solid var(--line);
+      }
+      summary {
+        color: var(--blue);
+        font-weight: 675;
+      }
+      .detail {
+        margin-top: 10px;
+        color: #354c61;
+        font-size: 0.9rem;
+      }
+      .detail p + p,
+      .detail .table-wrap {
+        margin-top: 8px;
+      }
+      code {
+        font: 0.87em var(--mono);
+        overflow-wrap: anywhere;
+      }
+      footer {
+        margin-top: 24px;
+        font-size: 0.8rem;
+        color: var(--muted);
+      }
+      @media (max-width: 800px) {
+        .wrap {
+          width: calc(100% - 36px);
+        }
+        .hero,
+        .chart {
+          padding: 19px;
+        }
+        .context {
+          margin-left: 0;
+        }
+      }
+      @media (max-width: 600px) {
+        .wrap {
+          width: calc(100% - 28px);
+        }
+        main {
+          padding-top: 23px;
+        }
+        .top .wrap {
+          min-height: 49px;
+        }
+        .brand {
+          font-size: 1rem;
+          gap: 7px;
+        }
+        nav {
+          gap: 11px;
+        }
+        nav a {
+          font-size: 0.75rem;
+        }
+        nav button {
+          display: none;
+        }
+        .filters {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 9px;
+          margin: 17px 0 10px;
+        }
+        .filters label {
+          min-width: 0;
+        }
+        .context {
+          grid-column: 1/-1;
+          margin: 0;
+        }
+        .overview,
+        .meta {
+          grid-template-columns: 1fr;
+        }
+        .hero {
+          padding: 16px 18px;
+        }
+        .stats {
+          margin-top: 8px;
+          padding-top: 7px;
+        }
+        .chart {
+          padding: 15px 14px;
+        }
+        .section {
+          margin-top: 25px;
+        }
+        th,
+        td {
+          padding: 8px;
+        }
+        .table-wrap table {
+          min-width: 535px;
+        }
+        .history table {
+          min-width: 585px;
+        }
+      }
+      @media (max-width: 420px) {
+        .filters {
+          grid-template-columns: 1fr;
+        }
+        .filters label {
+          display: grid;
+          grid-template-columns: 92px minmax(0, 1fr);
+          align-items: center;
+          gap: 6px;
+        }
+        select {
+          width: 100%;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+      }
+      @media print {
+        body {
+          background: white;
+          font-size: 10pt;
+          print-color-adjust: exact;
+          -webkit-print-color-adjust: exact;
+        }
+        .wrap {
+          width: 100%;
+        }
+        nav,
+        .filters label,
+        footer {
+          display: none;
+        }
+        main {
+          padding: 12px 0;
+        }
+        .top .wrap {
+          min-height: 27px;
+        }
+        h1 {
+          font-size: 29pt;
+        }
+        .section {
+          margin-top: 15px;
+        }
+        .filters {
+          margin: 5px 0;
+        }
+        .context {
+          margin: 0;
+        }
+        .overview {
+          grid-template-columns: 1fr 2fr;
+        }
+        .hero,
+        .chart {
+          padding: 11px;
+        }
+        .metric {
+          font-size: 27pt;
+        }
+        .stats {
+          margin-top: 4px;
+          padding-top: 4px;
+        }
+        .table-wrap {
+          overflow: visible;
+        }
+        .table-wrap table {
+          min-width: 0;
+        }
+        tr,
+        .overview,
+        .meta {
+          break-inside: avoid;
+        }
+        th,
+        td {
+          padding: 4px 6px;
+        }
+        h2,
+        summary {
+          break-after: avoid;
+        }
+        details {
+          padding: 7px 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <div class="brand">MetsMocap</div>
+        <nav aria-label="Report sections">
+          <a href="#results">Results</a><a href="#history">History</a><a href="#method">Method</a
+          ><button type="button" id="print">Print</button>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="results" aria-labelledby="title">
+        <p class="kicker">On-device swing reconstruction</p>
+        <h1 id="title">Pipeline performance</h1>
+        <p class="lead">
+          Time from the end of clip playback to validated 3D motion. Compare each optimization against the
+          baseline on the same swing.
+        </p>
+        <div class="filters">
+          <label
+            ><span class="label">Measured step</span
+            ><select id="step-choice"></select
+          ></label>
+          <label
+            ><span class="label">Film Room clip</span
+            ><select id="clip-choice"></select
+          ></label>
+          <p class="context" id="run-context"></p>
+        </div>
+        <div class="overview">
+          <div class="hero">
+            <p class="label">Repeat median · clip to motion</p>
+            <div class="metric" id="repeat-median" aria-live="polite"></div>
+            <p class="range" id="repeat-range"></p>
+            <dl class="stats">
+              <div>
+                <dt>First run</dt>
+                <dd id="first-run"></dd>
+              </div>
+              <div>
+                <dt>From baseline</dt>
+                <dd id="change-baseline"></dd>
+              </div>
+              <div>
+                <dt>From previous step</dt>
+                <dd id="change-previous"></dd>
+              </div>
+            </dl>
+          </div>
+          <figure class="chart" aria-labelledby="chart-heading">
+            <div class="chart-head">
+              <h2 id="chart-heading">Time by stage</h2>
+              <div class="legend"><span>Inference</span><span>Other stage work</span></div>
+            </div>
+            <div id="stage-plot" class="plot"></div>
+            <figcaption>Seconds per clip. Full-stage time includes the prediction call.</figcaption>
+          </figure>
+        </div>
+        <p class="note" id="comparison-note" hidden></p>
+        <section class="section" aria-labelledby="models-heading">
+          <div class="section-head">
+            <h2 id="models-heading">Model timings</h2>
+            <span class="caption" id="clip-context"></span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Pipeline stage</th>
+                  <th scope="col">Calls / clip</th>
+                  <th scope="col">Inference / call</th>
+                  <th scope="col">Within-run p95</th>
+                  <th scope="col">Inference / clip</th>
+                  <th scope="col">Full stage / clip</th>
+                </tr>
+              </thead>
+              <tbody id="stages"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="section" aria-labelledby="clips-heading">
+          <div class="section-head">
+            <h2 id="clips-heading">Clip benchmark</h2>
+            <span class="caption">Elapsed seconds from playback end</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Clip</th>
+                  <th scope="col">Input frames</th>
+                  <th scope="col">3D poses</th>
+                  <th scope="col">First run</th>
+                  <th scope="col">Repeat median</th>
+                  <th scope="col">Repeat range</th>
+                </tr>
+              </thead>
+              <tbody id="cohort-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+      <section id="history" class="section" aria-labelledby="history-heading">
+        <div class="section-head">
+          <h2 id="history-heading">Optimization history</h2>
+          <span class="caption" id="history-clip"></span>
+        </div>
+        <div class="table-wrap history">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Measured step</th>
+                <th scope="col">Change tested</th>
+                <th scope="col">Repeat median</th>
+                <th scope="col">From baseline</th>
+              </tr>
+            </thead>
+            <tbody id="history-rows"></tbody>
+          </table>
+        </div>
+        <dl class="meta">
+          <div>
+            <dt>Output validation</dt>
+            <dd id="parity"></dd>
+          </div>
+          <div>
+            <dt>Run conditions</dt>
+            <dd id="conditions"></dd>
+          </div>
+        </dl>
+      </section>
+      <section id="method" class="section" aria-labelledby="method-heading">
+        <div class="section-head"><h2 id="method-heading">Measurement notes</h2></div>
+        <details>
+          <summary>Protocol and comparison rules</summary>
+          <div class="detail">
+            <p>
+              The clock starts when Film Room playback finishes and stops after reconstruction, bat-length
+              correction and output validation. Camera recording, live-file finalization, replay, matching
+              and export fall outside this interval.
+            </p>
+            <p>
+              A fresh app process runs the same clip four times. The first run constructs the 2D models and
+              three repeats reuse them. The baseline loaded Redshift once per clip. Prediction per call
+              divides total Core ML prediction time by the actual number of calls. The p95 column shows the
+              median of the within-run 95th percentiles. A single Redshift call per trial has no useful
+              within-run tail estimate.
+            </p>
+            <p>
+              Deltas use unrounded repeat medians. A negative change means less processing time. Comparisons
+              require the same clip hash, frame count, pose count, timing boundary, profiling version, phone
+              model, OS and power setting, with at least three repeats per side. Thermal or model-package
+              differences are flagged. The previous-step figure uses the latest earlier comparable
+              measurement for that clip.
+            </p>
+            <p id="source-info"></p>
+          </div>
+        </details>
+        <details id="control-note">
+          <summary>Original build 15 control</summary>
+          <div class="detail">
+            <p>
+              Four Bruin runs on each build shared a detector-ready clock. It starts after detector
+              construction. The main clip-to-motion benchmark starts at playback end.
+            </p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Build</th>
+                    <th scope="col">First detector load</th>
+                    <th scope="col">First after load</th>
+                    <th scope="col">Repeat median</th>
+                    <th scope="col">Repeat range</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>15 · original</td>
+                    <td>1.50 s</td>
+                    <td>21.89 s</td>
+                    <td>16.81 s</td>
+                    <td>16.76–16.82 s</td>
+                  </tr>
+                  <tr>
+                    <td>16 · profiled</td>
+                    <td>1.47 s</td>
+                    <td>17.23 s</td>
+                    <td>18.32 s</td>
+                    <td>16.64–18.76 s</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Build 15 (<code>6a0c8af</code>) ran at nominal or fair thermal states. Build 16’s Bruin
+              repeats ended at serious. The sessions cannot isolate timer overhead. The last Bruin result
+              from each build matched across all 597 timestamps, body positions and bases, bat endpoints,
+              and the 2,048-value embedding.
+            </p>
+            <p>
+              In the build 16 Bruin repeats, bat tracking accounted for 44% of processing time. The median
+              time outside the four stages was 1.63 s, including video reading, orientation and shared pixel
+              conversion. Redshift model loading took 286 ms on the first run and 5 ms on repeats.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>Adding a measured step</summary>
+          <div class="detail">
+            <p>
+              Export the new phone receipts and run <code>append_performance_step.py</code> with the change,
+              source revision, output validation and run conditions. The helper adds an entry to this file
+              and recalculates comparisons when opened. Keep earlier entries, including regressions.
+            </p>
+            <p><a href="PERFORMANCE.md">Baseline and update instructions</a></p>
+          </div>
+        </details>
+      </section>
+      <footer>
+        <a href="PERFORMANCE.md">Markdown baseline</a> ·
+        <a href="README.md">iPhone build and profiling instructions</a>
+      </footer>
+      <noscript
+        ><p class="note">
+          Enable JavaScript to explore the measurements or open the
+          <a href="PERFORMANCE.md">Markdown baseline</a>.
+        </p></noscript
+      >
+    </main>
+    <script type="application/json" id="performance-data">
+      {
+        "steps": [
+          {
+            "id": "baseline",
+            "date": "2026-11-30",
+            "title": "On-device baseline",
+            "change": "Instrumented the build 15 pipeline. The phone timed 12 profiled runs across three clips, plus four original-build Bruin controls.",
+            "revision": "4060ba1",
+            "parity": "Bruin matched build 15 exactly across all timestamps, body positions and bases, bat endpoints and the 2,048-value embedding.",
+            "conditions": "Release build, Xcode 26.6 and iOS SDK 26.5. Hitter and bat used the default Core ML policy, body used CPU/GPU, and Redshift used CPU only.",
+            "partial": false,
+            "clock": "sample_playback_end_to_reconstruction_seconds",
+            "profileVersion": 1,
+            "appVersion": "1.0",
+            "build": "16",
+            "device": "iPhone14,3",
+            "os": "27.0.1",
+            "lowPowerMode": false,
+            "package": "grouped2048-phone-scratch-2026-11-20-v1 / 28720",
+            "buildConfigSHA256": "57ce400a65316a5940c2047f31c1dad921cee71f8afe5fad2e8fe074cffb9f70",
+            "receiptSetSHA256": "7b3c00477c9d6c6f2dbf7c49a95853d5b71c569f76d0a0a80c323521d92ac630",
+            "clips": [
+              {
+                "id": "bruin",
+                "name": "Bruin",
+                "hash": "48d889869175eb6bc78b1d5f1efa1ff61351be8a0ed89550e3a862fefd709d29",
+                "frames": 150,
+                "poses": 597,
+                "first": 18.699305708520114,
+                "repeat": {
+                  "median": 18.32603995827958,
+                  "min": 16.638219291577116,
+                  "max": 18.761641666758806
+                },
+                "firstRuns": 1,
+                "repeatRuns": 3,
+                "thermal": ["nominal", "fair", "serious"],
+                "repeatThermal": ["fair", "serious"],
+                "stages": {
+                  "hitter": {
+                    "calls": 150,
+                    "msPerCall": 14.785608054759601,
+                    "p95Ms": 16.676229250151664,
+                    "inferenceSeconds": 2.2178412082139403,
+                    "processingSeconds": 3.2154304219875485
+                  },
+                  "body": {
+                    "calls": 150,
+                    "msPerCall": 30.101469444731872,
+                    "p95Ms": 34.64588539209217,
+                    "inferenceSeconds": 4.515220416709781,
+                    "processingSeconds": 5.1661126259714365
+                  },
+                  "bat": {
+                    "calls": 150,
+                    "msPerCall": 45.27463444042951,
+                    "p95Ms": 50.27039577253162,
+                    "inferenceSeconds": 6.791195166064426,
+                    "processingSeconds": 8.108630753820762
+                  },
+                  "redshift": {
+                    "calls": 1,
+                    "msPerCall": 67.40654166787863,
+                    "p95Ms": 67.40654166787863,
+                    "inferenceSeconds": 0.06740654166787863,
+                    "processingSeconds": 0.1922638334799558
+                  }
+                }
+              },
+              {
+                "id": "scout-bp-006",
+                "name": "Scout BP 006",
+                "hash": "34e4e2a85e7ee28eba74c345dbe5035b7d2bd4dfda8c9d1ad57a7db5fe2856ea",
+                "frames": 81,
+                "poses": 641,
+                "first": 9.627938208403066,
+                "repeat": {
+                  "median": 9.017172541469336,
+                  "min": 8.943467000033706,
+                  "max": 9.028127041645348
+                },
+                "firstRuns": 1,
+                "repeatRuns": 3,
+                "thermal": ["fair", "serious"],
+                "repeatThermal": ["fair", "serious"],
+                "stages": {
+                  "hitter": {
+                    "calls": 81,
+                    "msPerCall": 13.52645525202891,
+                    "p95Ms": 13.744208496063948,
+                    "inferenceSeconds": 1.0956428754143417,
+                    "processingSeconds": 1.6470239595510066
+                  },
+                  "body": {
+                    "calls": 81,
+                    "msPerCall": 27.230349285987977,
+                    "p95Ms": 27.74491673335433,
+                    "inferenceSeconds": 2.205658292165026,
+                    "processingSeconds": 2.5467136667575687
+                  },
+                  "bat": {
+                    "calls": 81,
+                    "msPerCall": 41.93253857715998,
+                    "p95Ms": 42.45162499137223,
+                    "inferenceSeconds": 3.3965356247499585,
+                    "processingSeconds": 4.112219708506018
+                  },
+                  "redshift": {
+                    "calls": 1,
+                    "msPerCall": 70.06220822222531,
+                    "p95Ms": 70.06220822222531,
+                    "inferenceSeconds": 0.07006220822222531,
+                    "processingSeconds": 0.1988559584133327
+                  }
+                }
+              },
+              {
+                "id": "lab-swing",
+                "name": "Lab swing",
+                "hash": "e039911677629ddf3c51f48e9e60b6e5010908ab099d727d8947869ed9cbe2a5",
+                "frames": 120,
+                "poses": 477,
+                "first": 14.035417541628703,
+                "repeat": {
+                  "median": 14.507945916615427,
+                  "min": 13.418652666732669,
+                  "max": 15.475411500083283
+                },
+                "firstRuns": 1,
+                "repeatRuns": 3,
+                "thermal": ["nominal", "fair", "serious"],
+                "repeatThermal": ["nominal", "fair", "serious"],
+                "stages": {
+                  "hitter": {
+                    "calls": 120,
+                    "msPerCall": 14.669050010464465,
+                    "p95Ms": 16.59371459390968,
+                    "inferenceSeconds": 1.7602860012557358,
+                    "processingSeconds": 2.53823950025253
+                  },
+                  "body": {
+                    "calls": 120,
+                    "msPerCall": 29.835829868291814,
+                    "p95Ms": 34.160397795494646,
+                    "inferenceSeconds": 3.580299584195018,
+                    "processingSeconds": 4.083759834524244
+                  },
+                  "bat": {
+                    "calls": 120,
+                    "msPerCall": 45.071936796496935,
+                    "p95Ms": 49.95372500270605,
+                    "inferenceSeconds": 5.408632415579632,
+                    "processingSeconds": 6.4304247500840575
+                  },
+                  "redshift": {
+                    "calls": 1,
+                    "msPerCall": 58.181708212941885,
+                    "p95Ms": 58.181708212941885,
+                    "inferenceSeconds": 0.058181708212941885,
+                    "processingSeconds": 0.15825154166668653
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+    <script>
+      "use strict";
+      const $ = (id) => document.getElementById(id);
+      const steps = JSON.parse($("performance-data").textContent).steps;
+      const baseline = steps[0];
+      const stageNames = {
+        hitter: "Hitter localization",
+        body: "2D body pose",
+        bat: "2D bat",
+        redshift: "3D Redshift",
+      };
+      const stepChoice = $("step-choice"),
+        clipChoice = $("clip-choice");
+
+      function element(tag, value, className) {
+        const node = document.createElement(tag);
+        if (value !== undefined) node.textContent = value;
+        if (className) node.className = className;
+        return node;
+      }
+      function cellRow(values) {
+        const row = element("tr");
+        for (const value of values) row.append(element("td", value));
+        return row;
+      }
+      function seconds(value, precise = false) {
+        if (!Number.isFinite(value)) return "—";
+        return value.toFixed(precise && value < 1 ? 3 : 2) + " s";
+      }
+      function millis(value) {
+        return Number.isFinite(value) ? value.toFixed(1) + " ms" : "—";
+      }
+      function rangeOf(clip) {
+        return clip.repeat.min.toFixed(2) + "–" + clip.repeat.max.toFixed(2) + " s";
+      }
+      function sameSeries(step, clip, other) {
+        if (!other) return null;
+        const keys = ["device", "os", "lowPowerMode", "clock", "profileVersion"];
+        if (keys.some((key) => step[key] !== other[key])) return null;
+        const match = other.clips.find(
+          (candidate) =>
+            candidate.hash === clip.hash &&
+            candidate.frames === clip.frames &&
+            candidate.poses === clip.poses,
+        );
+        return match && match.repeatRuns >= 3 && clip.repeatRuns >= 3 ? match : null;
+      }
+      function delta(clip, reference) {
+        if (!reference || reference.repeat.median <= 0) return "Unavailable";
+        const change = clip.repeat.median - reference.repeat.median;
+        const percent = (change / reference.repeat.median) * 100;
+        const signed = (number, digits) => {
+          const rounded = Number(number.toFixed(digits));
+          return (rounded > 0 ? "+" : rounded < 0 ? "−" : "") + Math.abs(rounded).toFixed(digits);
+        };
+        return signed(change, 2) + " s (" + signed(percent, 1) + "%)";
+      }
+      function formatDate(date) {
+        return new Intl.DateTimeFormat("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+          timeZone: "UTC",
+        }).format(new Date(date + "T00:00:00Z"));
+      }
+      function showStages(clip) {
+        const stages = Object.entries(stageNames).map(([id, name]) => [name, clip.stages[id]]);
+        const largest = Math.max(0.001, ...stages.map(([, data]) => data.processingSeconds));
+        $("stage-plot").replaceChildren();
+        $("stages").replaceChildren();
+        for (const [name, data] of stages) {
+          const bar = element("div", undefined, "bar-row"),
+            track = element("div", undefined, "track");
+          track.setAttribute("aria-hidden", "true");
+          const block = element("div", undefined, "block"),
+            fill = element("div", undefined, "fill");
+          block.style.width = Math.min(100, (data.processingSeconds / largest) * 100) + "%";
+          fill.style.width =
+            data.processingSeconds > 0
+              ? Math.min(100, (data.inferenceSeconds / data.processingSeconds) * 100) + "%"
+              : "0";
+          block.append(fill);
+          track.append(block);
+          bar.append(
+            element("span", name),
+            track,
+            element("strong", seconds(data.processingSeconds, true)),
+          );
+          $("stage-plot").append(bar);
+          $("stages").append(
+            cellRow([
+              name,
+              data.calls,
+              millis(data.msPerCall),
+              data.calls > 1 ? millis(data.p95Ms) : "—",
+              seconds(data.inferenceSeconds, true),
+              seconds(data.processingSeconds, true),
+            ]),
+          );
+        }
+      }
+      function showHistory(selected, clip) {
+        $("history-clip").textContent = clip.name + " · repeat median";
+        $("history-rows").replaceChildren();
+        for (const step of [...steps].reverse()) {
+          const row = element("tr"),
+            identity = element("td"),
+            link = element("button", step.title);
+          link.type = "button";
+          link.addEventListener("click", () => {
+            selectStep(step.id, clip.hash);
+            $("results").scrollIntoView();
+            stepChoice.focus({ preventScroll: true });
+          });
+          identity.append(
+            link,
+            element(
+              "small",
+              formatDate(step.date) + " · build " + step.build + (step.partial ? " · partial" : ""),
+            ),
+          );
+          const candidate = step.clips.find((item) => item.hash === clip.hash);
+          const difference = !candidate
+            ? "—"
+            : step.id === baseline.id
+              ? "Baseline"
+              : delta(candidate, sameSeries(step, candidate, baseline));
+          row.append(
+            identity,
+            element("td", step.change),
+            element("td", candidate ? seconds(candidate.repeat.median) : "—"),
+            element("td", difference),
+          );
+          row.setAttribute("aria-current", String(step.id === selected.id));
+          $("history-rows").append(row);
+        }
+      }
+      function render() {
+        const index = steps.findIndex((item) => item.id === stepChoice.value);
+        const step = steps[index],
+          clip = step.clips.find((item) => item.hash === clipChoice.value);
+        const device = step.device === "iPhone14,3" ? "iPhone 13 Pro Max" : step.device;
+        $("run-context").textContent =
+          device + " · iOS " + step.os + " · v" + step.appVersion + " (" + step.build + ")";
+        $("repeat-median").replaceChildren(
+          document.createTextNode(clip.repeat.median.toFixed(2)),
+          element("small", " s"),
+        );
+        $("repeat-range").textContent =
+          clip.repeatRuns + (clip.repeatRuns === 1 ? " repeat" : " repeats") + " · " + rangeOf(clip);
+        $("first-run").textContent = seconds(clip.first);
+        const anchor = sameSeries(step, clip, baseline);
+        const previous = steps
+          .slice(0, index)
+          .reverse()
+          .find((earlier) => sameSeries(step, clip, earlier));
+        const previousClip = sameSeries(step, clip, previous);
+        $("change-baseline").textContent = index === 0 ? "Baseline" : delta(clip, anchor);
+        $("change-previous").textContent = previous
+          ? delta(clip, previousClip)
+          : index === 0
+            ? "—"
+            : "Unavailable";
+        const notes = [];
+        if (step.partial) notes.push("Partial measurement series.");
+        if (index > 0 && !anchor)
+          notes.push("The baseline comparison is unavailable for these run conditions or repeat count.");
+        if (previous) notes.push("Previous comparable step: " + previous.title + ".");
+        const peers = index > 0 ? [baseline, previous].filter(Boolean) : [];
+        const thermals = (c) => (c.repeatThermal || c.thermal || []).slice().sort().join(", ");
+        if (
+          peers.some((p) => {
+            const c = sameSeries(step, clip, p);
+            return c && thermals(c) !== thermals(clip);
+          })
+        )
+          notes.push("Repeat thermal states differ across the compared measurements.");
+        if (peers.some((p) => sameSeries(step, clip, p) && p.package !== step.package))
+          notes.push("Model package changed across the compared measurements.");
+        $("comparison-note").textContent = notes.join(" ");
+        $("comparison-note").hidden = notes.length === 0;
+        $("clip-context").textContent =
+          clip.name + " · " + clip.frames + " frames → " + clip.poses + " poses";
+        showStages(clip);
+        $("cohort-rows").replaceChildren(
+          ...step.clips.map((c) =>
+            cellRow([c.name, c.frames, c.poses, seconds(c.first), seconds(c.repeat.median), rangeOf(c)]),
+          ),
+        );
+        showHistory(step, clip);
+        $("parity").textContent = step.parity;
+        $("conditions").textContent = [
+          step.conditions,
+          "Repeat thermal states for " + clip.name + ": " + thermals(clip) + ".",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        $("source-info").textContent =
+          "Selected measurement: " +
+          step.title +
+          ", " +
+          formatDate(step.date) +
+          ". Source revision " +
+          step.revision +
+          ". Model package " +
+          step.package +
+          ". Low Power Mode " +
+          (step.lowPowerMode ? "on" : "off") +
+          ". Clip SHA-256 " +
+          clip.hash.slice(0, 12) +
+          "…";
+      }
+      function selectStep(id, preferredClip) {
+        const step = steps.find((item) => item.id === id);
+        stepChoice.value = id;
+        clipChoice.replaceChildren(...step.clips.map((clip) => new Option(clip.name, clip.hash)));
+        clipChoice.value = step.clips.some((clip) => clip.hash === preferredClip)
+          ? preferredClip
+          : step.clips[0].hash;
+        render();
+      }
+      for (const step of steps) stepChoice.add(new Option(step.title, step.id));
+      if (steps.length) selectStep(steps[steps.length - 1].id);
+      stepChoice.addEventListener("change", () => selectStep(stepChoice.value, clipChoice.value));
+      clipChoice.addEventListener("change", render);
+      $("print").addEventListener("click", () => window.print());
+      let closedDetails = [];
+      window.addEventListener("beforeprint", () => {
+        closedDetails = Array.from(document.querySelectorAll("details:not([open])"));
+        for (const item of closedDetails) item.open = true;
+      });
+      window.addEventListener("afterprint", () => {
+        for (const item of closedDetails) item.open = false;
+        closedDetails = [];
+      });
+    </script>
+  </body>
+</html>

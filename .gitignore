@@ -17,6 +17,8 @@ __pycache__/
 *.pyc
 .venv*/
 private-data/
+Benchmarks/OpenSide/Assets/MatchLibrary/
+Benchmarks/OpenSide/Assets/ReplayStudio.png
 validation/
 FanLabTests/Fixtures/bat-parity-*.png
 FanLabTests/Fixtures/bat-native-reference.json
