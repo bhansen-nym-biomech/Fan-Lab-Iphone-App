@@ -51,8 +51,10 @@ verifies the bundled media against these hashes and records the manifest hash.
 `frames` records the encoded count and `frameCount` the number presented in the
 movie's playback interval. Some exports carry an extra sample at the exact end
 timestamp. Film Room reads the clip to completion and reconstructs its displayable
-frames at their original timestamps. Live capture and fixed-count benchmarks
-continue to require every requested frame.
+frames at their original timestamps. The interactive Camera screen records at
+up to 1080p and requests 60 fps. If the camera delivers a frame late or the
+encoder is briefly busy, recording continues until it has written the selected
+60 or 120 frames. Playback and reconstruction use their actual timestamps.
 Open Side opens in landscape on the Camera screen. Select the hitter's side,
 hold the top of the phone to your left, and tap **Start countdown** to record.
 The **Camera / Film Room** control switches between live capture and saved swings.
@@ -204,13 +206,15 @@ value a separate argument. Modes are `fixture-1`, `fixture-2`, `video`, and
   PTS, dropped frames and recording completion determine what actually happened.
   This narrow harness requires landscape with the **top of the phone to your
   left**, verified continuously using gravity. Other orientations fail the run.
-  It selects the largest rear wide-camera format up to 4K that supports 60 Hz.
+  An explicit `-benchmark camera` run selects the largest rear wide-camera
+  format up to 4K that supports 60 Hz.
   Exposure remains automatic; this is not a shutter/accuracy comparison. Model
   constructor loading happens before the countdown. Timing starts at entry to
   the final accepted frame's delegate callback, before its writer append, and
   includes file finalization, all decoding/tracking, full-grid reconstruction,
   scene construction and presentation. This is frame delivery time, not the
-  sensor's exposure-end timestamp. Any frame gap/drop fails the run.
+  sensor's exposure-end timestamp. A frame gap or drop invalidates the
+  explicit camera benchmark.
 - **Fixtures:** use the first two `*.input.json` files in `field/` in filename
   order. Each uses the full sequence, batting side, and timestamps. These
   modes exercise isolated 2D-to-3D reconstruction/parity; they do not exercise

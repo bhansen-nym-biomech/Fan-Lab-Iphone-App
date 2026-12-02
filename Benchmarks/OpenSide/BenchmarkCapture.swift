@@ -10,7 +10,7 @@ struct CapturedBenchmark {
     let droppedFrames: Int
 }
 
-/// A small, separate capture harness. No production camera or detector settings change.
+/// Interactive recording tolerates transient drops. Explicit camera benchmarks require exact cadence.
 final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "fanlab.benchmark.capture", qos: .userInitiated)
@@ -22,6 +22,10 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
     private var count = 0, target = 120, dropped = 0
     private var firstPTS = 0.0, lastPTS = 0.0
     private let motion = CMMotionManager()
+    private let strictTiming: Bool = {
+        let args = ProcessInfo.processInfo.arguments
+        return zip(args, args.dropFirst()).contains { $0.0 == "-benchmark" && $0.1 == "camera" }
+    }()
 
     func prepare() async throws {
         guard await AVCaptureDevice.requestAccess(for: .video) else { throw BenchmarkFailure("Camera permission denied") }
@@ -35,9 +39,11 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
                         guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
                             throw BenchmarkFailure("A physical iPhone rear camera is required")
                         }
+                        let maxWidth = self.strictTiming ? 3840 : 1920
+                        let maxHeight = self.strictTiming ? 2160 : 1080
                         let formats = camera.formats.filter { format in
                             let size = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-                            return size.width <= 3840 && size.height <= 2160 && format.videoSupportedFrameRateRanges.contains { $0.minFrameRate <= 60 && $0.maxFrameRate >= 60 }
+                            return size.width <= maxWidth && size.height <= maxHeight && format.videoSupportedFrameRateRanges.contains { $0.minFrameRate <= 60 && $0.maxFrameRate >= 60 }
                         }.sorted { a, b in
                             let x = CMVideoFormatDescriptionGetDimensions(a.formatDescription)
                             let y = CMVideoFormatDescriptionGetDimensions(b.formatDescription)
@@ -56,11 +62,15 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
                         camera.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 60)
                         camera.unlockForConfiguration()
                         let output = AVCaptureVideoDataOutput()
-                        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
-                        output.alwaysDiscardsLateVideoFrames = true
-                        output.setSampleBufferDelegate(self, queue: self.queue)
                         guard self.session.canAddOutput(output) else { throw BenchmarkFailure("Cannot add video output") }
                         self.session.addOutput(output)
+                        let nativeFormats = [kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                             kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]
+                        let pixelFormat = self.strictTiming ? kCVPixelFormatType_32BGRA :
+                            nativeFormats.first { output.availableVideoPixelFormatTypes.contains($0) } ?? kCVPixelFormatType_32BGRA
+                        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: pixelFormat]
+                        output.alwaysDiscardsLateVideoFrames = true
+                        output.setSampleBufferDelegate(self, queue: self.queue)
                         if let connection = output.connection(with: .video) {
                             if connection.isVideoRotationAngleSupported(0) { connection.videoRotationAngle = 0 }
                             connection.automaticallyAdjustsVideoMirroring = false
@@ -113,25 +123,40 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
             guard pts.seconds.isFinite, let format = CMSampleBufferGetFormatDescription(sample), let url else {
                 throw BenchmarkFailure("Missing camera sample metadata")
             }
-            if count == 0 {
+            if writer == nil {
                 let size = CMVideoFormatDescriptionGetDimensions(format)
                 let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
                 let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
                     AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: Int(size.width), AVVideoHeightKey: Int(size.height),
-                    AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 50_000_000, AVVideoExpectedSourceFrameRateKey: 60]], sourceFormatHint: format)
+                    AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: strictTiming ? 50_000_000 : 16_000_000,
+                                                       AVVideoExpectedSourceFrameRateKey: 60]], sourceFormatHint: format)
                 input.expectsMediaDataInRealTime = true
+                guard writer.canAdd(input) else { throw BenchmarkFailure("Camera format is unavailable for recording") }
                 writer.add(input)
                 guard writer.startWriting() else { throw writer.error ?? BenchmarkFailure("Cannot start capture writer") }
-                writer.startSession(atSourceTime: pts)
-                self.writer = writer; self.input = input; firstPTS = pts.seconds
-            } else if abs(pts.seconds - lastPTS - 1.0/60.0) > 0.002 {
+                self.writer = writer; self.input = input
+            }
+            guard let writer, let input, writer.status == .writing else {
+                throw writer?.error ?? BenchmarkFailure("Camera recording could not continue")
+            }
+            if strictTiming && count > 0 && abs(pts.seconds - lastPTS - 1.0/60.0) > 0.002 {
                 throw BenchmarkFailure("Camera frame gap: repeat this run; no timing accepted")
             }
-            guard dropped == 0, let input, input.isReadyForMoreMediaData, input.append(sample) else {
-                throw writer?.error ?? BenchmarkFailure("Camera/writer dropped a frame: repeat this run")
+            if strictTiming && dropped > 0 { throw BenchmarkFailure("Camera dropped a benchmark frame; repeat this run") }
+            guard input.isReadyForMoreMediaData, count == 0 || pts.seconds > lastPTS else {
+                if strictTiming { throw BenchmarkFailure("Camera writer missed a benchmark frame; repeat this run") }
+                dropped += 1
+                return
+            }
+            if count == 0 {
+                writer.startSession(atSourceTime: pts)
+                firstPTS = pts.seconds
+            }
+            guard input.append(sample) else {
+                throw writer.error ?? BenchmarkFailure("Could not encode the camera frame")
             }
             lastPTS = pts.seconds; count += 1
-            if count == target, let writer, let resume = continuation {
+            if count == target, let resume = continuation {
                 continuation = nil
                 input.markAsFinished()
                 writer.endSession(atSourceTime: CMTimeAdd(pts, CMTime(value: 1, timescale: 60)))
