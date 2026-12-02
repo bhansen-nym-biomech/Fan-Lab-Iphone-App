@@ -12,7 +12,6 @@ struct SwingLibraryView: View {
     var canBackUp: (SwingLibrary.Entry) -> Bool = { _ in true }
     var onConfigureBackup: (() -> Void)? = nil
     var thumbnailURL: (SwingLibrary.Entry) -> URL? = { _ in nil }
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
@@ -54,13 +53,8 @@ struct SwingLibraryView: View {
                             .accessibilityIdentifier("swingLibraryConfigureBackup")
                     }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                        .accessibilityIdentifier("swingLibraryDone")
-                }
             }
         }
-        .presentationDragIndicator(.visible)
     }
 
     private func replayButton(for entry: SwingLibrary.Entry) -> some View {
@@ -105,11 +99,11 @@ struct SwingLibraryView: View {
                     Text(status).font(.caption).foregroundStyle(.secondary)
                 }
                 Button { onBackUp(entry) } label: {
-                    Label("Back up", systemImage: "icloud.and.arrow.up")
+                    Label(status == nil ? "Back up" : "Retry", systemImage: "icloud.and.arrow.up")
                         .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Back up \(entry.title)")
+                .accessibilityLabel(status == nil ? "Back up \(entry.title)" : "Retry backup for \(entry.title)")
                 .accessibilityIdentifier("swingLibraryBackup-\(entry.id.uuidString)")
             }
         } else if let status {
@@ -150,14 +144,8 @@ private struct SwingLibraryThumbnail: View {
                 image = cached
                 return
             }
-            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-            generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 192, height: 112)
-            let tolerance = CMTime(seconds: 0.15, preferredTimescale: 600)
-            generator.requestedTimeToleranceBefore = tolerance
-            generator.requestedTimeToleranceAfter = tolerance
-            let midpoint = CMTime(seconds: max(0, duration / 2), preferredTimescale: 600)
-            guard let (frame, _) = try? await generator.image(at: midpoint), !Task.isCancelled else { return }
+            guard let frame = try? await swingMidpointFrame(url: url, duration: duration,
+                maximumSize: CGSize(width: 192, height: 112)), !Task.isCancelled else { return }
             let thumbnail = UIImage(cgImage: frame)
             Self.cache.setObject(thumbnail, forKey: url as NSURL, cost: frame.bytesPerRow * frame.height)
             image = thumbnail

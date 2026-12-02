@@ -14,6 +14,21 @@ python3 device_access.py enroll --bucket "$BUCKET" --registry "$REGISTRY" --outp
 
 Deliver the file to that tester privately. Import it through the app's backup controls. The app exchanges the secret for a 15-minute form from the release's HTTPS endpoint. The registry contains its SHA-256 digest and a random device ID. Each enrollment has its own folder. The service can look up registry records and sign upload forms. It cannot read or delete clips.
 
+For a staff-tethered MetsMocap Demo iPhone, the paired Mac can copy the enrollment
+directly into the Demo's private container. The same app imports it into the
+device-only Keychain. TestFlight users pair through Library.
+
+```sh
+DEMO_ID=com.nymets.metsmocap.performanceqa
+xcrun devicectl device copy to --device "$IPHONE" --domain-type appDataContainer --domain-identifier "$DEMO_ID" --source "$PAIRING_FILE" --destination tmp/MetsMocap-Pair.json
+xcrun devicectl device process launch --device "$IPHONE" --terminate-existing "$DEMO_ID" -pair-demo-backup
+xcrun devicectl device copy from --device "$IPHONE" --domain-type appDataContainer --domain-identifier "$DEMO_ID" --source tmp/MetsMocap-Pair-result.txt --destination "$RECEIPT_FILE"
+```
+
+Launch while Capture is idle. The result reads `Paired and upload access verified`
+after the phone rereads its Keychain entry and the broker grants access. The app
+removes its import file and keeps the pairing across ordinary launches.
+
 To stop new form issuance for an enrollment, run the following. A form issued before revocation works until its 15-minute expiration. Revocation preserves existing footage.
 
 ```sh

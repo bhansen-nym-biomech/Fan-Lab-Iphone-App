@@ -16,11 +16,12 @@ final class CaptureCloudBackup: ObservableObject {
     private let broker = (Bundle.main.object(forInfoDictionaryKey: "MetsMocapCaptureBroker") as? String).flatMap(URL.init(string:))
     @Published private(set) var access: CaptureUploadAccess?
     private var lastPolicy: CaptureUploadGrant?
-    @Published private(set) var automatic = UserDefaults.standard.bool(forKey: "automaticallyBackUpCaptures")
     @Published private var records: [String: Record] = [:]
     @Published private(set) var sending: UUID?
     private var task: Task<Void, Never>?
-    private var connected = false
+    private var retryTask: Task<Void, Never>?
+    private var retryDelaySeconds = 15
+    @Published private var connected = false
     private var processing = false
     private var accessRevision = 0
     private let network = NWPathMonitor()
@@ -32,49 +33,85 @@ final class CaptureCloudBackup: ObservableObject {
         guard bucket != nil else { return }
         network.pathUpdateHandler = { [weak self] path in
             Task { @MainActor in
-                self?.connected = path.status == .satisfied
-                self?.resume()
+                guard let self else { return }
+                let online = path.status == .satisfied
+                if online != self.connected {
+                    self.connected = online
+                    self.resetRetry()
+                }
+                self.resume()
             }
         }
         network.start(queue: DispatchQueue(label: "MetsMocap.upload-network"))
     }
 
-    deinit { network.cancel() }
+    deinit { network.cancel(); retryTask?.cancel() }
+
+    /// Staff can pair a tethered Demo in its own sandbox using the same importer as Library.
+    func pairTetheredDemoIfRequested() {
+        guard Bundle.main.bundleIdentifier == "com.nymets.metsmocap.performanceqa",
+              ProcessInfo.processInfo.arguments.contains("-pair-demo-backup"), let bucket else { return }
+        let directory = FileManager.default.temporaryDirectory
+        let input = directory.appendingPathComponent("MetsMocap-Pair.json")
+        let receipt = directory.appendingPathComponent("MetsMocap-Pair-result.txt")
+        Task {
+            var status = "Pairing failed"
+            defer {
+                try? FileManager.default.removeItem(at: input)
+                try? Data(status.utf8).write(to: receipt, options: [.atomic, .completeFileProtection])
+            }
+            do {
+                try configure(input)
+                guard let stored = CaptureUploadAccess.stored(for: bucket, broker: broker),
+                      case .paired = stored, stored.prefix == access?.prefix else { return }
+                status = "Paired"
+                _ = try await stored.policy(broker: broker)
+                status = "Paired and upload access verified"
+            } catch { return }
+        }
+    }
+
+    var queuedCount: Int { records.values.filter { $0.phase == .queued }.count }
+    var attentionCount: Int { records.values.filter { $0.phase == .attention }.count }
 
     func status(for entry: SwingLibrary.Entry) -> String? {
-        guard entry.source == .camera else { return nil }
+        guard bucket != nil, entry.source == .camera else { return nil }
         if sending == entry.id { return "Uploading" }
         guard let record = records[entry.id.uuidString] else { return nil }
         switch record.phase {
         case .saved: return "Backed up"
-        case .queued: return access?.valid == true ? "Queued for upload" : "Upload access needed"
+        case .queued:
+            guard let access else { return "Waiting for pairing" }
+            guard access.valid else { return "Renew upload access" }
+            return connected ? "Queued for upload" : "Waiting for connection"
         case .attention: return record.detail ?? "Upload needs attention"
         }
     }
 
     func canBackUp(_ entry: SwingLibrary.Entry) -> Bool {
-        entry.source == .camera && sending != entry.id && records[entry.id.uuidString]?.phase != .saved
+        guard bucket != nil, entry.source == .camera, entry.hasVideo, sending != entry.id else { return false }
+        let phase = records[entry.id.uuidString]?.phase
+        return phase == nil || phase == .attention
     }
 
     func configure(_ url: URL) throws {
         guard let bucket else { throw BenchmarkFailure("Cloud backup is unavailable in this build.") }
-        access = try CaptureUploadAccess.importFile(url, for: bucket, broker: broker)
+        let replacement = try CaptureUploadAccess.importFile(url, for: bucket, broker: broker)
+        access = replacement
         accessRevision += 1
         lastPolicy = nil
+        resetRetry()
+        for (key, record) in records where record.phase == .attention && record.prefix == replacement.prefix {
+            records[key]?.phase = .queued
+            records[key]?.detail = nil
+        }
+        persist()
         resume()
     }
 
-    func setAutomatic(_ enabled: Bool) {
-        automatic = enabled
-        UserDefaults.standard.set(enabled, forKey: "automaticallyBackUpCaptures")
-        if !enabled {
-            records = records.filter { $0.value.phase == .saved || !$0.value.automatic || $0.key == sending?.uuidString }
-            persist()
-        }
-    }
-
     func recorded(_ id: UUID) {
-        if automatic, bucket != nil, records[id.uuidString] == nil { enqueue(id, automatic: true) }
+        guard bucket != nil, records[id.uuidString] == nil else { return }
+        enqueue(id, automatic: true)
     }
 
     func setProcessing(_ busy: Bool) {
@@ -84,8 +121,17 @@ final class CaptureCloudBackup: ObservableObject {
 
     func enqueue(_ id: UUID, automatic: Bool = false) {
         let key = id.uuidString
-        guard records[key]?.phase != .saved, sending != id else { return }
-        records[key] = Record(phase: .queued, automatic: automatic, prefix: records[key]?.prefix)
+        guard bucket != nil, records[key]?.phase != .saved, sending != id else { return }
+        records[key] = Record(phase: .queued, automatic: records[key]?.automatic ?? automatic, prefix: records[key]?.prefix)
+        persist()
+        resume()
+    }
+
+    func retryAttention() {
+        for key in records.keys where records[key]?.phase == .attention {
+            records[key]?.phase = .queued
+            records[key]?.detail = nil
+        }
         persist()
         resume()
     }
@@ -93,13 +139,11 @@ final class CaptureCloudBackup: ObservableObject {
     func resume() {
         guard let bucket, task == nil, !processing else { return }
         access = CaptureUploadAccess.stored(for: bucket, broker: broker)
-        guard connected, let access, access.valid else { return }
+        guard connected, let access, access.valid, retryTask == nil, queuedCount > 0 else { return }
         let revision = accessRevision
         task = Task {
-            // Attempt each queued recording once per connectivity change, foreground activation or manual retry.
-            // A failed request keeps its local movie and its original destination.
             var attempted = Set<String>()
-            while revision == accessRevision, connected, !processing,
+            while revision == accessRevision, connected, !processing, access.valid, retryTask == nil,
                   let key = records.keys.sorted().first(where: { records[$0]?.phase == .queued && !attempted.contains($0) }) {
                 attempted.insert(key)
                 guard let id = UUID(uuidString: key), var record = records[key] else { continue }
@@ -122,28 +166,50 @@ final class CaptureCloudBackup: ObservableObject {
                         grant = cached
                     } else {
                         grant = try await access.policy(broker: broker)
+                        guard revision == accessRevision else { sending = nil; break }
                         lastPolicy = grant
                     }
                     try await CaptureMovieUploader.upload(movie: movie, id: id, grant: grant)
                     record.phase = .saved
                     record.detail = nil
-                } catch let error as URLError where [.notConnectedToInternet, .networkConnectionLost, .timedOut].contains(error.code) {
-                    record.phase = .queued
+                    retryDelaySeconds = 15
+                } catch let error as URLError where [.notConnectedToInternet, .networkConnectionLost, .timedOut,
+                        .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed].contains(error.code) {
+                    if revision == accessRevision { scheduleRetry() }
                 } catch is CaptureServiceBusy {
-                    record.phase = .queued
+                    if revision == accessRevision { scheduleRetry() }
                 } catch {
                     lastPolicy = nil
-                    record.phase = .attention
-                    record.detail = error.localizedDescription
+                    if revision == accessRevision && access.valid {
+                        record.phase = .attention
+                        record.detail = error.localizedDescription
+                    }
                 }
-                if !automatic && record.automatic && record.phase != .saved { records[key] = nil }
-                else { records[key] = record }
+                records[key] = record
                 persist()
                 sending = nil
             }
             task = nil
             if revision != accessRevision { resume() }
         }
+    }
+
+    private func scheduleRetry() {
+        guard connected, retryTask == nil else { return }
+        let delay = retryDelaySeconds
+        retryDelaySeconds = min(delay * 2, 300)
+        retryTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard let self else { return }
+            self.retryTask = nil
+            self.resume()
+        }
+    }
+
+    private func resetRetry() {
+        retryTask?.cancel()
+        retryTask = nil
+        retryDelaySeconds = 15
     }
 
     private func persist() {
@@ -156,14 +222,13 @@ struct SwingLibraryPanel: View {
     @ObservedObject var backup: CaptureCloudBackup
     var onOpen: (SwingLibrary.Entry) -> Void
     @State private var showSettings = false
-    @State private var selected: SwingLibrary.Entry?
 
     var body: some View {
         SwingLibraryView(entries: model.libraryEntries, isLoading: model.libraryLoading, message: model.libraryMessage,
                          onOpen: onOpen, backupStatus: backup.status,
                          onBackUp: backup.bucket == nil ? nil : { entry in
-                             if backup.access?.valid == true { selected = entry }
-                             else { showSettings = true }
+                             backup.enqueue(entry.id)
+                             if backup.access?.valid != true { showSettings = true }
                          }, canBackUp: backup.canBackUp,
                          onConfigureBackup: backup.bucket == nil ? nil : { showSettings = true },
                          thumbnailURL: { entry in
@@ -173,13 +238,6 @@ struct SwingLibraryPanel: View {
                          })
             .task { backup.resume(); await model.refreshLibrary() }
             .sheet(isPresented: $showSettings) { CaptureBackupSettings(backup: backup) }
-            .alert("Back up this camera clip?", isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } }),
-                   presenting: selected) { entry in
-                Button("Back Up") { backup.enqueue(entry.id) }
-                Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                Text("The original video will be saved to private Mets storage for authorized staff. Your tracking and match results stay on this iPhone.")
-            }
     }
 }
 
@@ -187,14 +245,25 @@ private struct CaptureBackupSettings: View {
     @ObservedObject var backup: CaptureCloudBackup
     @Environment(\.dismiss) private var dismiss
     @State private var chooseFile = false
-    @State private var confirmAutomatic = false
     @State private var error: String?
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Mets staff storage") {
-                    Text("Back up original camera videos to private Google Cloud storage for authorized Mets staff. Your swing library and tracking results stay on this iPhone.")
+                    Text("New camera recordings automatically back up to private Mets storage. Your swing library and tracking results stay on this iPhone.")
+                        .accessibilityIdentifier("cameraBackupSummary")
+                    if backup.queuedCount > 0 {
+                        LabeledContent("Pending uploads", value: String(backup.queuedCount))
+                            .accessibilityIdentifier("cameraBackupPending")
+                    }
+                    if backup.attentionCount > 0 {
+                        LabeledContent("Need attention", value: String(backup.attentionCount))
+                        Button("Retry failed uploads") { backup.retryAttention() }
+                            .disabled(backup.access?.valid != true)
+                    }
+                }
+                Section {
                     if case .signed(let grant) = backup.access, let expiration = grant.expiration {
                         LabeledContent("Upload access expires", value: expiration.formatted(date: .abbreviated, time: .shortened))
                     } else if case .paired = backup.access {
@@ -202,16 +271,12 @@ private struct CaptureBackupSettings: View {
                     }
                     Button(backup.access == nil ? "Import upload access file" : "Replace upload access") { chooseFile = true }
                         .accessibilityIdentifier("importCaptureGrant")
-                    if backup.access?.valid != true { Text("Mets staff can provide an access file for this iPhone.").font(.footnote) }
-                }
-                Section {
-                    Toggle("Automatically back up new recordings", isOn: Binding(get: { backup.automatic }, set: { enabled in
-                        if enabled { confirmAutomatic = true } else { backup.setAutomatic(false) }
-                    }))
-                    .disabled(!backup.automatic && backup.access?.valid != true)
-                    .accessibilityIdentifier("automaticCaptureBackup")
+                } header: {
+                    Text("Upload access")
                 } footer: {
-                    Text("With automatic backup off, you can back up individual camera clips from Library. Queued uploads resume when you open the app with an internet connection and valid access.")
+                    Text(backup.access?.valid == true
+                         ? "Pending recordings upload when MetsMocap is open and this iPhone is online."
+                         : "Import the access file from Mets staff to upload pending recordings. Until then, recordings stay on this iPhone.")
                 }
                 if let error { Text(error).foregroundStyle(.orange).accessibilityLabel(error) }
             }
@@ -220,12 +285,6 @@ private struct CaptureBackupSettings: View {
             .fileImporter(isPresented: $chooseFile, allowedContentTypes: [.json]) { result in
                 do { try backup.configure(result.get()); error = nil }
                 catch { self.error = error.localizedDescription }
-            }
-            .alert("Back up future camera recordings?", isPresented: $confirmAutomatic) {
-                Button("Enable Backup") { backup.setAutomatic(true) }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("New camera recordings will be uploaded for Mets staff, including recordings that cannot be tracked. You can switch this off at any time.")
             }
         }
     }

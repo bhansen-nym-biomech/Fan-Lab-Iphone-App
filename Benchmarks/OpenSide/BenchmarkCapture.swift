@@ -8,6 +8,7 @@ struct CapturedBenchmark {
     let fileReady: Double
     let duration: Double
     let droppedFrames: Int
+    var exposureMetrics: [String: Double] = [:]
 }
 
 /// Interactive recording tolerates transient drops. Explicit camera benchmarks require exact cadence.
@@ -15,6 +16,10 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "fanlab.benchmark.capture", qos: .userInitiated)
     private var configured = false
+    private var camera: AVCaptureDevice?
+    private var exposureSettings = CameraExposureSettings()
+    private var recordingExposure = CameraExposureSettings()
+    private var exposureMeasurements = CameraExposureMeasurements()
     private var writer: AVAssetWriter?
     private var input: AVAssetWriterInput?
     private var liveWriter: LiveSwingMovieWriter?
@@ -28,6 +33,27 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
         let args = ProcessInfo.processInfo.arguments
         return zip(args, args.dropFirst()).contains { $0.0 == "-benchmark" && $0.1 == "camera" }
     }()
+
+    /// Queue settings in UI order; an armed or active take keeps its original settings.
+    func setExposure(_ settings: CameraExposureSettings) {
+        guard !strictTiming else { return }
+        queue.async {
+            self.exposureSettings = settings
+            guard self.session.isRunning, self.preparingWriter == nil, self.liveWriter == nil,
+                  self.continuation == nil, let camera = self.camera else { return }
+            // Preview is best effort. Arming the recording retries this and reports any error.
+            try? settings.apply(to: camera)
+        }
+    }
+
+    func exposureReading() async -> CameraExposureReading? {
+        await withCheckedContinuation { resume in
+            queue.async {
+                let reading = self.session.isRunning ? self.camera.flatMap(CameraExposureReading.init(device:)) : nil
+                resume.resume(returning: reading)
+            }
+        }
+    }
 
     func prepare() async throws {
         guard await AVCaptureDevice.requestAccess(for: .video) else { throw BenchmarkFailure("Camera permission denied") }
@@ -78,7 +104,12 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
                             connection.automaticallyAdjustsVideoMirroring = false
                             connection.isVideoMirrored = false
                         }
+                        self.camera = camera
                         self.configured = true
+                    }
+                    if !self.strictTiming, let camera = self.camera {
+                        // Changing the active format resets the device's maximum exposure duration.
+                        try self.exposureSettings.apply(to: camera)
                     }
                     self.session.startRunning()
                     resume.resume()
@@ -96,6 +127,13 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
                     resume.resume(throwing: BenchmarkFailure("Camera is not ready")); return
                 }
                 if self.liveWriter != nil { resume.resume(); return }
+                guard let camera = self.camera else {
+                    resume.resume(throwing: BenchmarkFailure("Camera is not configured")); return
+                }
+                do { try self.exposureSettings.apply(to: camera) }
+                catch { resume.resume(throwing: error); return }
+                self.recordingExposure = self.exposureSettings
+                self.exposureMeasurements = CameraExposureMeasurements()
                 let url = FileManager.default.temporaryDirectory.appendingPathComponent("capture-\(UUID().uuidString).mov")
                 self.url = url
                 self.preparingWriter = resume
@@ -166,8 +204,12 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
                 if count == 0 { firstPTS = pts.seconds }
                 lastPTS = pts.seconds
                 count += 1
+                if (count - 1).isMultiple(of: 6) || count == target, let camera {
+                    exposureMeasurements.append(CameraExposureReading(device: camera))
+                }
                 if count == target {
                     let duration = lastPTS-firstPTS, dropped = self.dropped
+                    let exposure = exposureMeasurements.metrics(for: recordingExposure)
                     liveWriter.finish(at: CMTimeAdd(pts, CMTime(value: 1, timescale: 60))) { error in
                         let ready = CACurrentMediaTime()
                         self.queue.async {
@@ -181,7 +223,7 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
                             self.session.stopRunning()
                             self.motion.stopDeviceMotionUpdates()
                             resume.resume(returning: CapturedBenchmark(url: url, lastFrameArrival: arrival,
-                                fileReady: ready, duration: duration, droppedFrames: dropped))
+                                fileReady: ready, duration: duration, droppedFrames: dropped, exposureMetrics: exposure))
                         }
                     }
                 }

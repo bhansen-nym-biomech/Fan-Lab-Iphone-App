@@ -11,6 +11,9 @@ final class ComparisonTests: XCTestCase {
         app.launchArguments = ["-swingMatchEnabled", "YES"]
         app.launch()
 
+        let settings = app.buttons["operatorSettingsButton"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 15))
+        settings.tap()
         let diagnostics = app.buttons["Benchmark diagnostics"]
         XCTAssertTrue(diagnostics.waitForExistence(timeout: 15))
         diagnostics.tap()

@@ -23,7 +23,11 @@ struct OpenSideBenchmarkApp: App {
 enum SwingInputMode: String, CaseIterable {
     case camera = "Camera"
     case filmRoom = "Film Room"
+    case library = "Library"
 }
+
+private let cameraExposurePreferenceKey = "swingCameraExposure"
+let cameraBrightnessChoices: [Float] = [0, -0.5, -1]
 
 enum SwingPlaybackPage {
     case capture, replay, soloReplay, matching
@@ -51,6 +55,8 @@ final class BenchmarkModel: ObservableObject {
     @Published var completion: BenchmarkCompletion?
     @Published var busy = false
     @Published var captureVisible = false
+    @Published private(set) var cameraCue: CameraCaptureCue?
+    private var countdownTask: Task<Void, Error>?
     @Published var time = 0.0
     @Published var playing = false
     @Published var report = ""
@@ -60,11 +66,21 @@ final class BenchmarkModel: ObservableObject {
     @Published var preview: AVPlayer?
     @Published var showingSampleCapture = false
     @Published var progress: Double?
+    @Published private(set) var processingSwing: SwingProcessingPreview?
     @Published var diagnosticsAvailable = false
     @Published var fixturesAvailable = false
-    var hasSavedInputs: Bool { !samples.isEmpty || fixturesAvailable || diagnosticsAvailable }
     @Published var inputMode = SwingInputMode.camera
     @Published var cameraSide = "R"
+    @Published private(set) var cameraExposure: CameraExposureSettings = {
+        guard let saved = UserDefaults.standard.dictionary(forKey: cameraExposurePreferenceKey),
+              let value = saved["shutter"] as? NSNumber,
+              let shutter = CameraShutterLimit(rawValue: value.intValue),
+              let bias = (saved["bias"] as? NSNumber)?.floatValue, cameraBrightnessChoices.contains(bias) else {
+            return CameraExposureSettings()
+        }
+        let savedISO = (saved["iso"] as? NSNumber).flatMap { CameraISO(rawValue: $0.intValue) } ?? .automatic
+        return CameraExposureSettings(shutter: shutter, bias: bias, iso: shutter == .automatic ? .automatic : savedISO)
+    }()
     @Published var preparingPreview = false
     @Published var finishedSwing: UUID?
     @Published var playbackPage = SwingPlaybackPage.capture
@@ -102,13 +118,18 @@ final class BenchmarkModel: ObservableObject {
 
     func startLaunch() {
         guard !launchHandled else { return }; launchHandled = true
+        cloudBackup.pairTetheredDemoIfRequested()
+        capture.setExposure(cameraExposure)
         UIApplication.shared.isIdleTimerDisabled = true
         do {
             configuration = try .load()
             matchingAvailable = configuration?.matchLibraryManifestSHA256 != nil
             diagnosticsAvailable = configuration?.videoName != nil
             fixturesAvailable = configuration?.fixtureDirectory != nil
-            cameraSide = configuration?.battingSide ?? "R"
+            let side = UserDefaults.standard.string(forKey: "swingCaptureSide")
+            cameraSide = side.flatMap { ["L", "R"].contains($0) ? $0 : nil } ?? configuration?.battingSide ?? "R"
+            let frames = UserDefaults.standard.integer(forKey: "swingCaptureFrames")
+            if [60, 120].contains(frames) { frameCount = frames }
             samples = try FilmRoomSample.load()
             if let first = samples.first { select(first, activateFilmRoom: false) }
         } catch { status = error.localizedDescription; return }
@@ -180,6 +201,27 @@ final class BenchmarkModel: ObservableObject {
         capture.stop()
     }
 
+    func setCameraExposure(shutter: CameraShutterLimit, bias: Float, iso: CameraISO) {
+        guard !busy else { return }
+        let gain: CameraISO = shutter == .automatic ? .automatic : iso
+        cameraExposure = CameraExposureSettings(shutter: shutter, bias: bias, iso: gain)
+        UserDefaults.standard.set(["shutter": shutter.rawValue, "bias": bias, "iso": gain.rawValue] as [String: Any],
+                                  forKey: cameraExposurePreferenceKey)
+        capture.setExposure(cameraExposure)
+    }
+
+    func setHitterSide(_ side: String) {
+        guard !busy, ["L", "R"].contains(side) else { return }
+        cameraSide = side
+        UserDefaults.standard.set(side, forKey: "swingCaptureSide")
+    }
+
+    func setCaptureFrameCount(_ frames: Int) {
+        guard !busy, [60, 120].contains(frames) else { return }
+        frameCount = frames
+        UserDefaults.standard.set(frames, forKey: "swingCaptureFrames")
+    }
+
     func preparePreview(requestPermission: Bool = false) {
         guard inputMode == .camera, !busy, !captureVisible, !preparingPreview, !automationStarting, completion == nil,
               UIApplication.shared.applicationState == .active else { return }
@@ -225,6 +267,7 @@ final class BenchmarkModel: ObservableObject {
     func visibilityChanged(_ active: Bool) {
         if active { cloudBackup.resume() }
         if !active && (busy || (completion != nil && !reported)) { backgrounded = true }
+        if !active { cancelCameraCountdown() }
         if busy { return }
         guard launchHandled, inputMode == .camera else { return }
         if active { preparePreview() }
@@ -266,7 +309,7 @@ final class BenchmarkModel: ObservableObject {
                 }
                 guard id == runID else { return }
                 archiveRelease = entry?.packageRelease
-                inputMode = input
+                if inputMode != .library { inputMode = input }
                 if let sample = samples.first(where: { $0.file == saved.source }) { selectedSample = sample }
                 reported = true
                 completion = saved
@@ -288,6 +331,14 @@ final class BenchmarkModel: ObservableObject {
         loadingMatch = false
         matchError = nil
         playbackPage = .capture
+    }
+
+    func completeMatch() {
+        if inputMode == .camera {
+            switchInput(.camera)
+        } else {
+            cancelMatch()
+        }
     }
 
     func showMatch() {
@@ -324,26 +375,49 @@ final class BenchmarkModel: ObservableObject {
         playbackPage = .soloReplay
     }
 
-    func run(_ mode: String) {
+    func cancelCameraCountdown() {
+        countdownTask?.cancel()
+    }
+
+    private func countDown(sounds: CameraCountdownSounds?) async throws {
+        let task = Task {
+            cameraCue = .getReady
+            try await Task.sleep(for: .seconds(2))
+            for number in (1...3).reversed() {
+                cameraCue = .countdown(number)
+                sounds?.play()
+                try await Task.sleep(for: .seconds(1))
+            }
+            try Task.checkCancellation()
+            cameraCue = .recording
+            sounds?.play(start: true)
+        }
+        countdownTask = task
+        defer { countdownTask = nil }
+        try await task.value
+    }
+
+    func run(_ mode: String, countdownSound: Bool = false) {
         guard !busy else { return }
         let sample = mode == "sample" ? selectedSample : nil
         if mode == "sample", sample == nil { status = "Choose a Film Room swing first."; return }
         if mode == "camera" && preparingPreview { return }
         cancelMatch()
         finishedSwing = nil
-        if mode != "camera" && inputMode == .camera { switchInput(.filmRoom) }
+        if mode != "camera" && inputMode != .filmRoom { switchInput(.filmRoom) }
         preview?.pause()
         busy = true; playing = false; completion = nil; reported = false
         archiveRelease = nil
         first3DRequestedAt = nil
         progress = nil; runningSample = sample; samplePlaybackEnd = nil
+        processingSwing = nil
         backgrounded = UIApplication.shared.applicationState != .active
         time = 0; report = ""; runID = UUID(); thermalStart = ProcessInfo.processInfo.thermalState.rawValue
         let id = runID, count = sample?.frameCount ?? frameCount, engine = pipeline, liveSide = cameraSide
         let capturedAt = Date()
         cloudBackup.setProcessing(true)
         Task {
-            defer { cloudBackup.setProcessing(false) }
+            defer { processingSwing = nil; cloudBackup.setProcessing(false) }
             do {
                 let config = try configuration ?? .load()
                 var captured: CapturedBenchmark?
@@ -351,36 +425,53 @@ final class BenchmarkModel: ObservableObject {
                 if let sample {
                     try await playSampleTake(sample)
                     samplePlaybackEnd = CACurrentMediaTime()
+                    if automaticMode == nil {
+                        processingSwing = SwingProcessingPreview(url: sample.url, duration: sample.durationSeconds,
+                            title: sample.title, phase: .tracking(frames: 0, total: count))
+                    }
                 } else if mode == "camera" {
                     status = "Loading detector models before capture…"
                     initialLoad = try await work { try engine.load() }
+                    capture.setExposure(cameraExposure)
                     if !captureVisible { try await capture.prepare(); captureVisible = true }
                     try await capture.prepareRecording()
                     cameraPermission = AVCaptureDevice.authorizationStatus(for: .video)
-                    status = "Hold landscape: TOP of phone to your LEFT • one hitter in frame"
-                    try await Task.sleep(for: .seconds(2))
-                    for n in (1...3).reversed() { status = "\(n)"; try await Task.sleep(for: .seconds(1)) }
-                    status = "Swing • recording \(count) frames"
+                    guard UIApplication.shared.applicationState == .active else { throw CancellationError() }
+                    let sounds = countdownSound ? CameraCountdownSounds() : nil
+                    defer { sounds?.stop(); cameraCue = nil }
+                    try await countDown(sounds: sounds)
                     let take = try await capture.capture(count: count)
+                    cameraCue = nil
+                    captureVisible = false
+                    status = "Saving camera swing…"
                     captured = take
+                    if automaticMode == nil {
+                        processingSwing = SwingProcessingPreview(url: take.url, duration: take.duration,
+                            title: "Your swing", phase: .savingCapture)
+                    }
                     do {
                         let original = try await work { try SwingLibrary.preserveCameraMovie(id: id, from: take.url) }
                         captured = CapturedBenchmark(url: original, lastFrameArrival: take.lastFrameArrival,
                                                      fileReady: take.fileReady, duration: take.duration,
-                                                     droppedFrames: take.droppedFrames)
+                                                     droppedFrames: take.droppedFrames, exposureMetrics: take.exposureMetrics)
                         cloudBackup.recorded(id)
                     } catch {
                         libraryMessage = "Couldn’t preserve the original camera clip. \(error.localizedDescription)"
                     }
-                    captureVisible = false
                 }
                 status = mode.hasPrefix("fixture") ? "Reconstructing saved 2D fixture…" : "Tracking body and bat…"
                 let input = captured
-                let update: ((Int, Int) -> Void)? = sample == nil ? nil : { [weak self] frame, total in
+                processingSwing?.phase = .tracking(frames: 0, total: count)
+                let update: ((SwingProcessingPhase) -> Void)? = processingSwing == nil && sample == nil ? nil : { [weak self] phase in
                     DispatchQueue.main.async {
                         guard let self, self.runID == id, self.busy, self.completion == nil else { return }
-                        self.progress = Double(frame) / Double(total)
-                        self.status = frame < total ? "Tracking body and bat · \(frame) / \(total)" : "Reconstructing the 3D swing…"
+                        if let current = self.processingSwing {
+                            if case .preparingReplay = current.phase { return }
+                            self.processingSwing?.phase = phase
+                        } else {
+                            self.progress = phase.trackingFraction
+                            self.status = phase.title
+                        }
                     }
                 }
                 var result = try await work {
@@ -403,6 +494,7 @@ final class BenchmarkModel: ObservableObject {
                     result.metrics["sample_playback_end_to_reconstruction_seconds"] = result.origin + elapsed - ended
                 }
                 guard id == runID else { return }
+                processingSwing?.phase = .preparingReplay(frames: result.frameCount)
                 if mode == "camera" || (sample != nil && automaticMode == nil) {
                     let processed = result
                     do {
@@ -424,6 +516,10 @@ final class BenchmarkModel: ObservableObject {
                     playbackPage = .replay
                 }
                 status = "Swing ready"
+            } catch is CancellationError where mode == "camera" {
+                cameraCue = nil; captureVisible = false; capture.stop()
+                busy = false; status = ""; progress = nil
+                preparePreview()
             } catch {
                 captureVisible = false; capture.stop(); busy = false; progress = nil
                 cameraPermission = AVCaptureDevice.authorizationStatus(for: .video)
@@ -560,8 +656,9 @@ struct BenchmarkScreen: View {
     @StateObject private var model = BenchmarkModel()
     @Environment(\.scenePhase) private var phase
     @State private var showLibrary = false
-    @State private var showSavedSwings = false
     @State private var showPrivacy = false
+    @State private var showSettings = false
+    @AppStorage("swingCountdownSound") private var countdownSoundEnabled = true
     @AppStorage("swingMatchEnabled") private var swingMatchEnabled = true
     @AppStorage("swingMatchUsername") private var swingMatchUsername = ""
     @State private var usernameDraft = ""
@@ -591,7 +688,7 @@ struct BenchmarkScreen: View {
             if let entry = model.reel {
                 MatchReelView(motion: entry.swing.motion, battingSide: entry.swing.battingSide,
                               match: entry.match, username: swingMatchUsername,
-                              onBack: model.returnToSoloReplay, onComplete: model.cancelMatch)
+                              onBack: model.returnToSoloReplay, onComplete: model.completeMatch)
             } else {
                 VStack(spacing: 16) {
                     if let error = model.matchError {
@@ -627,66 +724,57 @@ struct BenchmarkScreen: View {
 
     private var captureScreen: some View {
         GeometryReader { geometry in
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Open Side")
-                        .font(.headline)
-                    Spacer()
-                    if model.hasSavedInputs {
-                        HStack(spacing: 2) {
-                            modeButton(.camera)
-                            modeButton(.filmRoom)
-                        }.padding(3)
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
-                            .frame(maxWidth: 240).disabled(model.busy)
+            ZStack(alignment: .trailing) {
+                Color.black.ignoresSafeArea()
+                Group {
+                    if model.inputMode == .library {
+                        SwingLibraryPanel(model: model, backup: model.cloudBackup) { entry in
+                            model.openSavedSwing(entry)
+                        }
+                        .padding(.trailing, 72)
+                    } else if let result = model.completion {
+                        HStack(spacing: 16) {
+                            media.frame(maxWidth: .infinity, maxHeight: .infinity)
+                            ScrollView { replayActions(result) }
+                                .frame(width: min(252, geometry.size.width * 0.34))
+                        }
+                        .padding(12).padding(.trailing, 64)
+                    } else if let swing = model.processingSwing {
+                        SwingProcessingView(swing: swing)
+                    } else if model.inputMode == .camera {
+                        cameraStage
+                    } else {
+                        filmRoomStage
                     }
-                    Spacer()
-                    Button {
-                        showSavedSwings = true
-                    } label: {
-                        Label("Library", systemImage: "rectangle.stack").fixedSize()
-                    }
-                    .accessibilityIdentifier("swingLibraryButton").disabled(model.busy)
-                    if model.matchingAvailable {
-                        HStack(spacing: 6) {
-                            Text("Swing Match").font(.subheadline.weight(.semibold))
-                                .frame(minHeight: 40).contentShape(Rectangle())
-                                .onTapGesture { swingMatchEnabled.toggle() }.accessibilityHidden(true)
-                            Toggle("Swing Match", isOn: $swingMatchEnabled)
-                                .labelsHidden().toggleStyle(.switch).accessibilityLabel("Swing Match")
-                                .accessibilityIdentifier("swingMatchToggle")
-                        }.fixedSize()
-                    }
-                    benchmarkMenu.disabled(model.busy)
                 }
-                if geometry.size.width > geometry.size.height {
-                    HStack(spacing: 20) {
-                        media.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        ScrollView { actions }.frame(width: min(265, geometry.size.width * 0.36))
-                    }
-                } else {
-                    media.frame(maxWidth: .infinity, maxHeight: .infinity)
-                    actions
-                    Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityHidden(showSettings)
+                if !model.busy && !showSettings {
+                    SwingOperatorRail(selected: model.inputMode, select: { destination in
+                        if destination != model.inputMode || model.completion != nil { model.switchInput(destination) }
+                    }, openSettings: model.inputMode == .camera && model.completion == nil ? nil : { showSettings = true })
                 }
-            }.padding(16)
-        }
-            .tint(.cyan)
-            .sheet(isPresented: $showLibrary) { sampleLibrary }
-            .sheet(isPresented: $showSavedSwings) {
-                SwingLibraryPanel(model: model, backup: model.cloudBackup) { entry in
-                    showSavedSwings = false
-                    model.openSavedSwing(entry)
+                if showSettings {
+                    SwingCaptureSettingsPanel(model: model, swingMatchEnabled: $swingMatchEnabled,
+                                              onDone: { showSettings = false }) {
+                        benchmarkMenu
+                    }
                 }
             }
+        }
+            .preferredColorScheme(.dark)
+            .tint(Color(red: 0.31, green: 0.60, blue: 1))
+            .sheet(isPresented: $showLibrary) { sampleLibrary }
             .sheet(isPresented: $showPrivacy) {
                 NavigationStack {
                     List {
                         Section("On this iPhone") {
                             Text("Camera footage, tracking and player matching are processed on this iPhone. Library keeps camera videos and processed swings for replay. Your display name and timing reports stay on this iPhone.")
                         }
-                        Section("Optional camera backup") {
-                            Text("With upload access from Mets staff, you can send individual camera clips or enable automatic backup in Library. Only original camera videos and clip identifiers are sent to private Google Cloud storage for Mets staff. To stop future automatic uploads, turn off Cloud backup in Library. For a cloud deletion request, contact bhansen@nymets.com with your clip’s date or reference.")
+                        if model.cloudBackup.bucket != nil {
+                            Section("Mets staff backup") {
+                                Text("Every new camera recording is queued for backup, including swings that cannot be tracked. Once this iPhone is paired and online, the app sends the original video and random clip and device identifiers to private Mets storage. Film Room clips, tracking and match results stay on this iPhone. For a deletion request, contact bhansen@nymets.com with the clip’s date or reference.")
+                            }
                         }
                         Section("TestFlight feedback") {
                             Text("Apple provides TestFlight testing and crash information to the developer. When you send feedback, you choose what to include. A screenshot can show your swing or username.")
@@ -718,43 +806,121 @@ struct BenchmarkScreen: View {
             }
     }
 
-    private func modeButton(_ mode: SwingInputMode) -> some View {
-        let selected = model.inputMode == mode
-        return Button {
-            if !selected { model.switchInput(mode) }
-        } label: {
-            Text(mode.rawValue).font(.subheadline.weight(.semibold))
-                .foregroundStyle(selected ? Color.black : Color.primary)
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .background(selected ? Color.cyan : .clear, in: RoundedRectangle(cornerRadius: 7))
-                .contentShape(Rectangle())
+    private var cameraStage: some View {
+        ZStack(alignment: .bottom) {
+            media.frame(maxWidth: .infinity, maxHeight: .infinity)
+            if model.cameraCue == nil {
+                if model.busy {
+                    processingStatus
+                } else {
+                    VStack(alignment: .trailing, spacing: 6) {
+                        if !model.status.isEmpty {
+                            Text(model.status).font(.caption).padding(6)
+                                .background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 6))
+                        }
+                        HStack(spacing: 12) {
+                            SwingSettingsButton { showSettings = true }
+                            Button { model.run("camera", countdownSound: countdownSoundEnabled) } label: {
+                                HStack(spacing: 10) {
+                                    ZStack {
+                                        Circle().strokeBorder(.white, lineWidth: 1.5).frame(width: 24, height: 24)
+                                        Circle().fill(.red).frame(width: 15, height: 15)
+                                    }
+                                    Text("Start countdown").font(.subheadline.bold())
+                                }
+                                .padding(.horizontal, 17).frame(minHeight: 52)
+                                .background(.black.opacity(0.82), in: Capsule())
+                                .overlay { Capsule().strokeBorder(.white.opacity(0.42), lineWidth: 1) }
+                                .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("startCameraCountdown")
+                            .disabled(model.preparingPreview || model.cameraPermission == .denied || model.cameraPermission == .restricted)
+                        }
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.leading, 72).padding(.trailing, 12)
+                    .padding(.bottom, 12)
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(mode == .camera ? "cameraModeButton" : "filmRoomModeButton")
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .overlay(alignment: .topLeading) {
+            if !model.busy && model.cameraCue == nil {
+                CameraHitterSideControl(side: model.cameraSide, select: model.setHitterSide)
+                    .padding(.leading, 12)
+                    .padding(.top, 54)
+            }
+        }
     }
+
+    private var filmRoomStage: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Film Room").font(.title3.bold())
+                Spacer()
+                if !model.samples.isEmpty {
+                    Button("Choose a clip", systemImage: "film.stack") { showLibrary = true }
+                        .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                        .disabled(model.busy)
+                }
+            }
+            media.frame(maxWidth: .infinity, maxHeight: .infinity)
+            if model.busy {
+                processingStatus
+            } else if let sample = model.selectedSample {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(sample.title).font(.headline)
+                        Text("\(sample.handedness) · \(sample.durationSeconds, specifier: "%.1f") s")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Run sample swing", systemImage: "play.fill") { model.run("sample") }
+                        .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                        .accessibilityIdentifier("runSampleSwing")
+                }
+                if !model.status.isEmpty { Text(model.status).font(.caption).foregroundStyle(.orange) }
+            }
+        }
+        .padding(12).padding(.trailing, model.busy ? 0 : 64)
+    }
+
+    private var processingStatus: some View {
+        HStack(spacing: 10) {
+            if let progress = model.progress {
+                ProgressView(value: progress).frame(width: 72)
+            } else {
+                ProgressView().controlSize(.small)
+            }
+            Text(model.status).font(.subheadline.monospacedDigit())
+        }
+        .padding(.horizontal, 14).padding(.vertical, 9)
+        .foregroundStyle(.white)
+        .background(.black.opacity(0.80), in: Capsule())
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 8)
+    }
+
 
     private var benchmarkMenu: some View {
         Menu {
-            Button("Privacy", systemImage: "hand.raised") { showPrivacy = true }
+            Button("Privacy", systemImage: "hand.raised") { showSettings = false; showPrivacy = true }
             if model.matchingAvailable {
                 Button("Edit username", systemImage: "person.circle") {
+                    showSettings = false
                     usernameDraft = swingMatchUsername
                     editingUsername = true
                 }
             }
             if SavedReelSwing.isAvailable {
-                Button("Open last swing", systemImage: "arrow.counterclockwise") { model.openSavedSwing() }
+                Button("Open last swing", systemImage: "arrow.counterclockwise") { showSettings = false; model.openSavedSwing() }
             }
-            Picker("Benchmark video frames", selection: $model.frameCount) {
-                Text("60 frames").tag(60)
-                Text("120 frames").tag(120)
-            }
-            if model.diagnosticsAvailable { Button("Run bundled benchmark video") { model.run("video") } }
+            if model.diagnosticsAvailable { Button("Run bundled benchmark video") { showSettings = false; model.run("video") } }
             if model.fixturesAvailable {
                 Menu("2D reconstruction fixtures") {
-                    Button("Run fixture 1") { model.run("fixture-1") }
-                    Button("Run fixture 2") { model.run("fixture-2") }
+                    Button("Run fixture 1") { showSettings = false; model.run("fixture-1") }
+                    Button("Run fixture 2") { showSettings = false; model.run("fixture-2") }
                 }
             }
         } label: { Image(systemName: "ellipsis.circle").font(.title3) }
@@ -764,6 +930,14 @@ struct BenchmarkScreen: View {
     @ViewBuilder private var media: some View {
         if model.captureVisible {
             BenchmarkPreview(session: model.capture.session)
+                .overlay {
+                    if !model.busy || model.cameraCue != nil {
+                        CameraCaptureOverlay(cue: model.cameraCue, frames: model.frameCount,
+                            soundEnabled: countdownSoundEnabled,
+                            toggleSound: { countdownSoundEnabled.toggle() },
+                            cancel: model.cancelCameraCountdown)
+                    }
+                }
         } else if let result = model.completion {
             BenchmarkScene(motion: result.motion, time: $model.time, playing: $model.playing, rig: replayRig, resetViewID: resetViewID, battingSide: result.battingSide) { presented, submitted, callback, renderedRig in
                 model.firstPresented(presented, submitted: submitted, callback: callback, origin: result.origin, rig: renderedRig)
@@ -806,94 +980,47 @@ struct BenchmarkScreen: View {
         }
     }
 
-    @ViewBuilder private var actions: some View {
+    private func replayActions(_ result: BenchmarkCompletion) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let result = model.completion {
-                Text("3D replay").font(.title2.bold())
-                Text(replayTitle(result)).font(.subheadline)
-                Picker("Display model", selection: $replayRig) {
-                    ForEach(ReplayRig.allCases, id: \.self) { option in
-                        Text(option.rawValue).tag(option)
-                    }
-                }.pickerStyle(.segmented).accessibilityIdentifier("replayMeshPicker").disabled(model.busy)
-                Text("Drag to rotate · Pinch to zoom").font(.caption).foregroundStyle(.secondary)
-                HStack(spacing: 10) {
-                    Button {
-                        if model.time >= (result.motion.time_seconds.last ?? 0) { model.time = 0 }
-                        model.playing.toggle()
-                    } label: { Image(systemName: model.playing ? "pause.fill" : "play.fill").frame(minWidth: 28, minHeight: 36) }
-                    .accessibilityLabel(model.playing ? "Pause 3D replay" : "Play 3D replay at quarter speed")
-                    Slider(value: $model.time, in: 0...max(0.001, result.motion.time_seconds.last ?? 0)) {
-                        if $0 { model.playing = false }
-                    }.accessibilityLabel("3D replay position")
-                    Text("¼×").font(.caption.monospacedDigit())
-                }.disabled(model.busy)
-                if !model.report.isEmpty { Text(model.report).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
-                if let message = model.libraryMessage { Text(message).font(.caption).foregroundStyle(.orange) }
-                if model.canMatchCurrentSwing && swingMatchEnabled {
-                    Button(model.loadingMatch ? "Finding your Met…" : "Play Swing Match", systemImage: "baseball") { model.showMatch() }
-                        .disabled(model.busy || model.loadingMatch).accessibilityIdentifier("playSwingMatch")
+            Text("3D replay").font(.title2.bold())
+            Text(replayTitle(result)).font(.subheadline)
+            Picker("Display model", selection: $replayRig) {
+                ForEach(ReplayRig.allCases, id: \.self) { option in
+                    Text(option.rawValue).tag(option)
                 }
-                if let sample = model.selectedSample, sample.file == result.source {
-                    Button("Back to source video", systemImage: "play.rectangle") { model.select(sample) }
-                        .disabled(model.busy)
-                }
-                if model.finishedSwing != nil {
-                    Button("Watch swing replay", systemImage: "play.rectangle.fill") {
-                        model.playbackPage = .replay
-                    }.accessibilityIdentifier("watchSwingReplay")
-                }
-                Button(model.inputMode == .camera ? "Record another swing" : "Use phone camera", systemImage: "camera") { model.switchInput(.camera) }
+            }.pickerStyle(.segmented).accessibilityIdentifier("replayMeshPicker").disabled(model.busy)
+            Text("Drag to rotate · Pinch to zoom").font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                Button {
+                    if model.time >= (result.motion.time_seconds.last ?? 0) { model.time = 0 }
+                    model.playing.toggle()
+                } label: { Image(systemName: model.playing ? "pause.fill" : "play.fill").frame(minWidth: 28, minHeight: 36) }
+                .accessibilityLabel(model.playing ? "Pause 3D replay" : "Play 3D replay at quarter speed")
+                Slider(value: $model.time, in: 0...max(0.001, result.motion.time_seconds.last ?? 0)) {
+                    if $0 { model.playing = false }
+                }.accessibilityLabel("3D replay position")
+                Text("¼×").font(.caption.monospacedDigit())
+            }.disabled(model.busy)
+            if !model.report.isEmpty { Text(model.report).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+            if let message = model.libraryMessage { Text(message).font(.caption).foregroundStyle(.orange) }
+            if model.canMatchCurrentSwing && swingMatchEnabled {
+                Button(model.loadingMatch ? "Finding your Met…" : "Play Swing Match", systemImage: "baseball") { model.showMatch() }
+                    .disabled(model.busy || model.loadingMatch).accessibilityIdentifier("playSwingMatch")
+            }
+            if let sample = model.selectedSample, sample.file == result.source {
+                Button("Back to source video", systemImage: "play.rectangle") { model.select(sample) }
                     .disabled(model.busy)
-                if !model.samples.isEmpty {
-                    Button("Choose another swing", systemImage: "film.stack") { model.switchInput(.filmRoom); showLibrary = true }
-                        .disabled(model.busy)
-                }
-            } else if model.busy {
-                Text(model.showingSampleCapture ? "Sample capture" : (model.captureVisible ? "Live capture" : "Processing swing")).font(.title2.bold())
-                Text(model.status).font(.subheadline.monospacedDigit())
-                if !model.showingSampleCapture && !model.captureVisible {
-                    if let progress = model.progress { ProgressView(value: progress) }
-                    else { ProgressView() }
-                }
-            } else if model.inputMode == .camera {
-                Text("Record a swing").font(.title2.bold())
-                Text("Hold the phone sideways, top to your left. Keep the hitter and bat in view.")
-                    .font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    Text("Hitter").font(.subheadline)
-                    Picker("Batting side", selection: $model.cameraSide) {
-                        Text("Left").tag("L"); Text("Right").tag("R")
-                    }.pickerStyle(.segmented)
-                }
-                HStack {
-                    Text("Frames").font(.subheadline)
-                    Picker("Capture frames at 60 fps", selection: $model.frameCount) {
-                        Text("60 · 1 s").tag(60); Text("120 · 2 s").tag(120)
-                    }.pickerStyle(.segmented)
-                }
-                if !model.status.isEmpty { Text(model.status).font(.caption).foregroundStyle(.orange) }
-                Button {
-                    model.run("camera")
-                } label: {
-                    Label("Start countdown", systemImage: "timer").frame(maxWidth: .infinity)
-                }.buttonStyle(.borderedProminent).controlSize(.large)
-                    .accessibilityIdentifier("startCameraCountdown")
-                    .disabled(model.preparingPreview || model.cameraPermission == .denied || model.cameraPermission == .restricted)
-            } else if let sample = model.selectedSample {
-                Text(sample.title).font(.title2.bold())
-                Text("\(sample.source) · \(sample.handedness) · \(sample.frameCount) frames")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                Button("Choose a clip", systemImage: "film.stack") { showLibrary = true }
-                if !model.status.isEmpty { Text(model.status).font(.callout).foregroundStyle(.orange) }
-                Button {
-                    model.run("sample")
-                } label: {
-                    Label("Run sample swing", systemImage: "play.fill").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent).controlSize(.large).accessibilityIdentifier("runSampleSwing")
-            } else if !model.status.isEmpty {
-                Text(model.status).font(.callout)
+            }
+            if model.finishedSwing != nil {
+                Button("Watch swing replay", systemImage: "play.rectangle.fill") {
+                    model.playbackPage = .replay
+                }.accessibilityIdentifier("watchSwingReplay")
+            }
+            Button(model.inputMode == .camera ? "Record another swing" : "Use phone camera", systemImage: "camera") { model.switchInput(.camera) }
+                .disabled(model.busy)
+            if !model.samples.isEmpty {
+                Button("Choose another swing", systemImage: "film.stack") { model.switchInput(.filmRoom); showLibrary = true }
+                    .disabled(model.busy)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
     }

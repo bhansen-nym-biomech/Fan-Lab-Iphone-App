@@ -111,7 +111,7 @@ final class BenchmarkPipeline {
     }
 
     func video(url: URL, count: Int, side: String, capture: CapturedBenchmark? = nil,
-               sample: FilmRoomSample? = nil, onProgress: ((Int, Int) -> Void)? = nil) throws -> BenchmarkCompletion {
+               sample: FilmRoomSample? = nil, onProgress: ((SwingProcessingPhase) -> Void)? = nil) throws -> BenchmarkCompletion {
         let clipReady = capture?.fileReady ?? CACurrentMediaTime()
         return try InferenceProfile.collect(enabled: profilesInference) {
             try reconstructVideo(url: url, count: count, side: side, capture: capture,
@@ -121,7 +121,7 @@ final class BenchmarkPipeline {
 
     private func reconstructVideo(url: URL, count: Int, side: String, capture: CapturedBenchmark?,
                                   sample: FilmRoomSample?, clipReady: Double,
-                                  onProgress: ((Int, Int) -> Void)?) throws -> BenchmarkCompletion {
+                                  onProgress: ((SwingProcessingPhase) -> Void)?) throws -> BenchmarkCompletion {
         let supportedCount = sample.map { $0.frameCount == count && count >= 2 && capture == nil } ?? [60,120].contains(count)
         guard supportedCount, let battingSide = SwingBattingSide(rawValue: side) else {
             throw BenchmarkFailure("Use 60 or 120 source frames and side R or L.")
@@ -196,9 +196,11 @@ final class BenchmarkPipeline {
                 #endif
                 lastPTS = pts; frames += 1
                 #if METSMOCAP_BAT_BATCH_FOUR
-                if !observations.isEmpty { onProgress?(videoFrames.count, max(frames, count)) }
+                if !observations.isEmpty { onProgress?(.tracking(frames: videoFrames.count, total: max(frames, count))) }
                 #else
-                if frames == 1 || frames.isMultiple(of: 5) || frames == count { onProgress?(frames, max(frames, count)) }
+                if frames == 1 || frames.isMultiple(of: 5) || frames == count {
+                    onProgress?(.tracking(frames: frames, total: max(frames, count)))
+                }
                 #endif
             }
         }
@@ -214,10 +216,8 @@ final class BenchmarkPipeline {
         trackingSeconds += CACurrentMediaTime() - tailStart
         for observation in tail { record(observation) }
         guard videoFrames.count == frames else { throw BenchmarkFailure("Bat batching lost a displayable frame") }
-        if readWholeClip || !tail.isEmpty { onProgress?(frames, frames) }
-        #else
-        if readWholeClip { onProgress?(frames, frames) }
         #endif
+        onProgress?(.reconstructing(frames: frames))
         let finishStart = CACurrentMediaTime()
         let motion = try BenchmarkMotion(engine.finish())
         let finishEnd = CACurrentMediaTime()
@@ -242,6 +242,7 @@ final class BenchmarkPipeline {
             metrics["last_frame_to_file_ready_seconds"] = capture.fileReady-capture.lastFrameArrival
             metrics["capture_interval_seconds"] = capture.duration
             metrics["capture_dropped_frames"] = Double(capture.droppedFrames)
+            metrics.merge(capture.exposureMetrics) { _, measured in measured }
         }
         return BenchmarkCompletion(motion: motion, origin: origin, metrics: metrics, frameCount: frames,
             mode: capture == nil ? "saved-video-postcapture-proxy" : "live-camera-end-of-input",

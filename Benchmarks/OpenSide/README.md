@@ -60,10 +60,28 @@ lets it absorb a brief encoder stall during the take.
 If the camera skips a frame or the pool fills, recording continues until it has
 written the selected 60 or 120 frames. Playback and reconstruction use their
 actual timestamps, including any gaps.
-Open Side opens in landscape on the Camera screen. Select the hitter's side,
-hold the top of the phone to your left, and tap **Start countdown** to record.
-The **Camera / Film Room** control switches between live capture and saved swings.
-In Film Room, tap **Choose a clip**, then **Run sample swing** to see its 3D replay.
+Open Side opens in landscape on Capture. Tap **LHH** or **RHH** to set the hitter's
+side, hold the top of the phone to your left, and tap **Start countdown** in the
+bottom-right corner to record. The settings gear sits just to its left on Capture.
+The side selection is also available in the gear and persists between takes.
+Use the gear to choose a shutter limit and brightness target while watching
+the live shutter speed and ISO. Interactive recording defaults to a 1/1000 s
+maximum, automatic ISO and −0.5 EV. Choose 1/500, 1/1000, 1/1500 or 1/2000.
+With a specific shutter, picking a supported fixed ISO locks both values.
+Automatic ISO uses the brightness target. Select **Auto** shutter and **0 EV**
+for the original metering. The settings are saved on this device.
+The countdown expands the live preview, shows 3–2–1 and changes to **SWING · REC**
+on the recording cue. Tap the speaker in the preview to mute or enable countdown
+tones, or tap **Cancel** during the countdown to return to setup.
+The camera receipt includes the requested settings, effective limit and sampled
+shutter and ISO measurements alongside frame drops and bat-tip detections.
+The right-hand navigation capsule switches between **Capture**, **Film Room**, and
+**Library**. The gear also holds Swing Match and the 60/120-frame choice.
+In Film Room, tap **Choose a clip**, then **Run sample swing**. After a recording
+or sample finishes, a still from the middle of that clip shows the Scoreboard's
+orange sweep while the tracker reports frames processed. The heading changes
+when 3D reconstruction starts and again when the replay is being prepared.
+Reduce Motion keeps the still and progress information visible without the sweep.
 Saved-video measurements begin when processing starts. Camera mode measures from
 delivery of the final captured frame.
 
@@ -112,11 +130,11 @@ original even if reconstruction fails. Processed Film Room swings reference
 their bundled source by ID and checksum. On upgrade, the last compatible
 reconstruction from an earlier build appears as a 3D-only replay.
 
-In builds configured for Mets staff backup, open **Library → Cloud backup** to
-import the access file issued for that iPhone. Choose individual camera clips
-or turn on automatic backup for subsequent recordings. A completed upload
-stores the original movie under its random clip reference. Testers keep access
-to their own local library while offline.
+Builds configured for Mets staff backup automatically queue every new original
+camera recording, even if tracking fails. Staff pair the iPhone once through
+**Library → Cloud backup**. Queued originals upload while the app is open and
+connected, after processing finishes. Library shows **Backed up** when Google
+confirms the upload. Earlier recordings can be backed up individually.
 
 The app compares the swing’s whole-motion vector against 15 batting-side
 averages for 14 players in the November 10 Mets roster library. It displays the
@@ -139,7 +157,9 @@ The comparison plays side by side, shows one aligned overlay pass and settles
 with your swing on the left and the matched swing on the right. Tap **3D
 overlay** on the center divider to align the swings or **Side by side** in
 the lower left to split them again. **Complete** appears in the lower right
-after one full pass of the final split and returns to your swing results.
+after one full pass of the final split. For a camera take, it opens live Capture
+ready for the next countdown. From Film Room it returns to the sample results.
+From Library it returns to the saved swings.
 Switching back to the split before that first pass finishes restarts it.
 
 Generated files live in the existing gitignored `build-openside/` directory.

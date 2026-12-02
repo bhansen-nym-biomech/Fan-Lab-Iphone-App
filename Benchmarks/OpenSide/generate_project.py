@@ -281,6 +281,7 @@ def write_project(output: Path, sources: list[Path], resources: list[Path], mode
         info["ITSAppUsesNonExemptEncryption"] = False
     if capture_bucket:
         info["MetsMocapCaptureBucket"] = capture_bucket
+        info["NSCameraUsageDescription"] = "Record swings for on-device replay. Original camera videos are automatically backed up to private Mets staff storage."
     if capture_broker:
         info["MetsMocapCaptureBroker"] = capture_broker
     (output / "Info.plist").write_bytes(plistlib.dumps(info))
