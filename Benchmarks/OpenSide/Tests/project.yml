@@ -15,7 +15,13 @@ targets:
   ComparisonTests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [ComparisonTests.swift, FilmRoomReplayTests.swift, RigidBatTrack.swift, RigidBatTrackTests.swift]
+    sources:
+      - ComparisonTests.swift
+      - FilmRoomReplayTests.swift
+      - RigidBatTrack.swift
+      - RigidBatTrackTests.swift
+      - LiveSwingMovieWriter.swift
+      - LiveSwingMovieWriterTests.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.fanlab.matchtests.ui

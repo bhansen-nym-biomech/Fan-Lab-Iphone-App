@@ -355,6 +355,7 @@ final class BenchmarkModel: ObservableObject {
                     status = "Loading detector models before capture…"
                     initialLoad = try await work { try engine.load() }
                     if !captureVisible { try await capture.prepare(); captureVisible = true }
+                    try await capture.prepareRecording()
                     cameraPermission = AVCaptureDevice.authorizationStatus(for: .video)
                     status = "Hold landscape: TOP of phone to your LEFT • one hitter in frame"
                     try await Task.sleep(for: .seconds(2))

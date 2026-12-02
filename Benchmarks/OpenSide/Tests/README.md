@@ -12,3 +12,12 @@ Set `SIMULATOR_UDID` to the identifier listed for that simulator. For a custom b
 The test checks identity after relaunch, tap-to-show controls, paused seeking, orbit, zoom, camera reset, resumed playback after a slider adjustment and a finger drag, and returning to replay. The test log and screenshots are in `build-openside-ui-tests/DerivedData/Logs/Test`. The harness does not ship in the iPhone app.
 
 With the Film Room catalog installed, the suite processes Bruin, relaunches the app and opens the same saved take from Swing Library. It checks the tracked video, synchronized picture-in-picture, match and library entry count. Installing over a pre-library build with a saved swing also exercises migration to 3D replay. The cloud settings test requires a configured capture bucket and a simulator without an imported upload access file. It checks the off-by-default state without transmitting a clip.
+
+The live camera writer test can also run on a Mac with Xcode. It encodes synthetic frames into a movie and reads them back to check the image sequence and timestamps. Run from the repository root.
+
+```sh
+xcrun swiftc -D LIVE_WRITER_STANDALONE -parse-as-library \
+  Benchmarks/OpenSide/LiveSwingMovieWriter.swift \
+  Benchmarks/OpenSide/Tests/LiveSwingMovieWriterTests.swift -o /tmp/mets-live-writer-test
+/tmp/mets-live-writer-test
+```

@@ -52,9 +52,14 @@ verifies the bundled media against these hashes and records the manifest hash.
 movie's playback interval. Some exports carry an extra sample at the exact end
 timestamp. Film Room reads the clip to completion and reconstructs its displayable
 frames at their original timestamps. The interactive Camera screen records at
-up to 1080p and requests 60 fps. If the camera delivers a frame late or the
-encoder is briefly busy, recording continues until it has written the selected
-60 or 120 frames. Playback and reconstruction use their actual timestamps.
+up to 1080p and requests 60 fps. Before the countdown, a preview frame supplies
+the format for the H.264 writer. Recording starts at the swing cue. The app
+copies each incoming image into a bounded buffer pool and sends the image and
+its original presentation timestamp to the encoder on a separate queue. This
+lets it absorb a brief encoder stall during the take.
+If the camera skips a frame or the pool fills, recording continues until it has
+written the selected 60 or 120 frames. Playback and reconstruction use their
+actual timestamps, including any gaps.
 Open Side opens in landscape on the Camera screen. Select the hitter's side,
 hold the top of the phone to your left, and tap **Start countdown** to record.
 The **Camera / Film Room** control switches between live capture and saved swings.

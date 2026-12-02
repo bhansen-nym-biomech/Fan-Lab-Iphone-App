@@ -17,6 +17,8 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
     private var configured = false
     private var writer: AVAssetWriter?
     private var input: AVAssetWriterInput?
+    private var liveWriter: LiveSwingMovieWriter?
+    private var preparingWriter: CheckedContinuation<Void, Error>?
     private var continuation: CheckedContinuation<CapturedBenchmark, Error>?
     private var url: URL?
     private var count = 0, target = 120, dropped = 0
@@ -85,15 +87,37 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
         }
     }
 
-    func capture(count: Int) async throws -> CapturedBenchmark {
-        try await withCheckedThrowingContinuation { resume in
+    /// The first preview sample supplies the real capture format. Its pixels never enter the take.
+    func prepareRecording() async throws {
+        guard !strictTiming else { return }
+        try await withCheckedThrowingContinuation { (resume: CheckedContinuation<Void, Error>) in
             queue.async {
-                guard self.continuation == nil, self.session.isRunning else {
+                guard self.session.isRunning, self.continuation == nil, self.preparingWriter == nil else {
+                    resume.resume(throwing: BenchmarkFailure("Camera is not ready")); return
+                }
+                if self.liveWriter != nil { resume.resume(); return }
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("capture-\(UUID().uuidString).mov")
+                self.url = url
+                self.preparingWriter = resume
+                self.queue.asyncAfter(deadline: .now() + 4) {
+                    if self.preparingWriter != nil && self.url == url { self.fail(BenchmarkFailure("Camera preview timed out")) }
+                }
+            }
+        }
+    }
+
+    func capture(count: Int) async throws -> CapturedBenchmark {
+        try await prepareRecording()
+        return try await withCheckedThrowingContinuation { resume in
+            queue.async {
+                guard self.continuation == nil, self.session.isRunning, self.strictTiming || self.liveWriter != nil else {
                     resume.resume(throwing: BenchmarkFailure("Camera is not ready")); return
                 }
                 self.count = 0; self.target = count; self.dropped = 0
                 self.continuation = resume
-                self.url = FileManager.default.temporaryDirectory.appendingPathComponent("capture-\(UUID().uuidString).mov")
+                if self.strictTiming {
+                    self.url = FileManager.default.temporaryDirectory.appendingPathComponent("capture-\(UUID().uuidString).mov")
+                }
                 let attempt = self.url
                 self.queue.asyncAfter(deadline: .now() + 8) {
                     if self.continuation != nil && self.url == attempt { self.fail(BenchmarkFailure("Capture timed out")) }
@@ -102,17 +126,28 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
         }
     }
 
-    func stop() { queue.async { self.session.stopRunning(); self.motion.stopDeviceMotionUpdates() } }
+    func stop() {
+        queue.async { self.fail(BenchmarkFailure("Camera recording stopped")) }
+    }
 
     func captureOutput(_ output: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        if continuation != nil { dropped += 1 }
+        if continuation != nil && count < target { dropped += 1 }
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {
         // Boundary is arrival of the last accepted frame on the capture queue, before encoding it.
         let arrival = CACurrentMediaTime()
-        guard continuation != nil else { return }
         do {
+            if let preparingWriter {
+                guard let format = CMSampleBufferGetFormatDescription(sample), let url else {
+                    throw BenchmarkFailure("Missing camera format")
+                }
+                liveWriter = try LiveSwingMovieWriter(url: url, format: format)
+                self.preparingWriter = nil
+                preparingWriter.resume()
+                return
+            }
+            guard continuation != nil, count < target else { return }
             guard let orientation = motion.deviceMotion,
                   ProcessInfo.processInfo.systemUptime-orientation.timestamp < 1,
                   orientation.gravity.x < -0.65,
@@ -123,12 +158,42 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
             guard pts.seconds.isFinite, let format = CMSampleBufferGetFormatDescription(sample), let url else {
                 throw BenchmarkFailure("Missing camera sample metadata")
             }
+            if let liveWriter {
+                guard count == 0 || pts.seconds > lastPTS, try liveWriter.enqueue(sample) else {
+                    dropped += 1
+                    return
+                }
+                if count == 0 { firstPTS = pts.seconds }
+                lastPTS = pts.seconds
+                count += 1
+                if count == target {
+                    let duration = lastPTS-firstPTS, dropped = self.dropped
+                    liveWriter.finish(at: CMTimeAdd(pts, CMTime(value: 1, timescale: 60))) { error in
+                        let ready = CACurrentMediaTime()
+                        self.queue.async {
+                            guard self.liveWriter === liveWriter, let resume = self.continuation else {
+                                // A stop may reach the capture queue just after the encoder finishes.
+                                if error == nil { try? FileManager.default.removeItem(at: url) }
+                                return
+                            }
+                            if let error { self.fail(error); return }
+                            self.liveWriter = nil; self.continuation = nil; self.url = nil
+                            self.session.stopRunning()
+                            self.motion.stopDeviceMotionUpdates()
+                            resume.resume(returning: CapturedBenchmark(url: url, lastFrameArrival: arrival,
+                                fileReady: ready, duration: duration, droppedFrames: dropped))
+                        }
+                    }
+                }
+                return
+            }
+            // Diagnostic camera runs time the original synchronous 4K encode and reject gaps.
             if writer == nil {
                 let size = CMVideoFormatDescriptionGetDimensions(format)
                 let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
                 let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
                     AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: Int(size.width), AVVideoHeightKey: Int(size.height),
-                    AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: strictTiming ? 50_000_000 : 16_000_000,
+                    AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 50_000_000,
                                                        AVVideoExpectedSourceFrameRateKey: 60]], sourceFormatHint: format)
                 input.expectsMediaDataInRealTime = true
                 guard writer.canAdd(input) else { throw BenchmarkFailure("Camera format is unavailable for recording") }
@@ -139,14 +204,12 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
             guard let writer, let input, writer.status == .writing else {
                 throw writer?.error ?? BenchmarkFailure("Camera recording could not continue")
             }
-            if strictTiming && count > 0 && abs(pts.seconds - lastPTS - 1.0/60.0) > 0.002 {
+            if count > 0 && abs(pts.seconds - lastPTS - 1.0/60.0) > 0.002 {
                 throw BenchmarkFailure("Camera frame gap: repeat this run; no timing accepted")
             }
-            if strictTiming && dropped > 0 { throw BenchmarkFailure("Camera dropped a benchmark frame; repeat this run") }
+            if dropped > 0 { throw BenchmarkFailure("Camera dropped a benchmark frame; repeat this run") }
             guard input.isReadyForMoreMediaData, count == 0 || pts.seconds > lastPTS else {
-                if strictTiming { throw BenchmarkFailure("Camera writer missed a benchmark frame; repeat this run") }
-                dropped += 1
-                return
+                throw BenchmarkFailure("Camera writer missed a benchmark frame; repeat this run")
             }
             if count == 0 {
                 writer.startSession(atSourceTime: pts)
@@ -179,7 +242,12 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
 
     private func fail(_ error: Error) {
         let resume = continuation; continuation = nil
-        writer?.cancelWriting(); writer = nil; input = nil
-        session.stopRunning(); motion.stopDeviceMotionUpdates(); resume?.resume(throwing: error)
+        let preparation = preparingWriter; preparingWriter = nil
+        liveWriter?.cancel(); liveWriter = nil
+        if resume != nil, let writer, writer.status == .writing { writer.cancelWriting() }
+        writer = nil; input = nil
+        url = nil
+        session.stopRunning(); motion.stopDeviceMotionUpdates()
+        preparation?.resume(throwing: error); resume?.resume(throwing: error)
     }
 }
