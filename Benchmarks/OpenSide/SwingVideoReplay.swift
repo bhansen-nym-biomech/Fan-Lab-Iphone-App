@@ -60,6 +60,14 @@ struct SwingVideoReplay {
     }
 }
 
+extension FavoriteMetTrackingQuality {
+    static func retakeReason(for replay: SwingVideoReplay?) -> String? {
+        guard let replay else { return "Tracking is unavailable for this swing. Take another swing." }
+        return retakeReason(frames: replay.frames.map { ($0.presentationSeconds, $0.joints, $0.bat?.tip) },
+                            aspectRatio: Double(replay.aspectRatio))
+    }
+}
+
 struct SwingVideoOverlay: UIViewRepresentable {
     let player: AVPlayer
     let replay: SwingVideoReplay

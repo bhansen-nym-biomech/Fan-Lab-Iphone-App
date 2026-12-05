@@ -3,6 +3,7 @@ import SwiftUI
 struct SwingOperatorRail: View {
     let selected: SwingInputMode
     let select: (SwingInputMode) -> Void
+    let hasLeaderboards: Bool
     let openSettings: (() -> Void)?
 
     var body: some View {
@@ -11,6 +12,9 @@ struct SwingOperatorRail: View {
                 destination(.camera, "Capture", "camera.fill", "cameraModeButton")
                 destination(.filmRoom, "Film Room", "film.stack", "filmRoomModeButton")
                 destination(.library, "Library", "rectangle.stack.fill", "swingLibraryButton")
+                if hasLeaderboards {
+                    destination(.leaderboards, "Leaderboards", "trophy.fill", "favoriteMetBoardsButton")
+                }
             }
             .padding(4)
             .background(.black.opacity(0.78), in: Capsule())

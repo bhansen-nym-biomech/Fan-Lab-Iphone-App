@@ -15,6 +15,14 @@ symlink members, and verifies copied resources again. All selected package files
 must be listed. The checksum manifest identifies package bytes; it is not an
 independent signature or certification of the models.
 
+## Favorite-player challenge
+
+In landscape, tap the trophy to open **Leaderboards**. Pick a Met and a batting side if the player has two references. **Study swing** opens his Mets Man replay with orbit, a scrubber and an A–B loop. In **Who’s up?**, choose a nickname for this turn.
+
+**Live → Try to match** opens the camera. **Practice → Try to match** opens Film Room and works on the iPhone simulator with the bundled sample clips. Each batting-side reference has a separate live and practice board on this device. Each participant’s best whole-swing score sets their rank. An ordinary capture with no target still runs the original closest-Met reveal.
+
+The challenge result opens paused against the chosen Met. Scrub, switch between side by side and overlay, or compare with the closest Met overall. **Try again** keeps the target selected. Reopen a scored attempt from Library to return to its comparison. To open directly on the roster in a simulator build with matching assets, launch with `-leaderboards`.
+
 ## Generate
 
 The default serial pipeline uses the seven-channel bat model for score, tip and knob. It refreshes hitter localization every third frame and uses the mixed-precision RTMPose-L body model. Follow the [model staging instructions](TESTFLIGHT.md#prepare-the-archive) before generating the project. To reproduce the earlier full-rate, FP32 body configuration, pass `--hitter-locator-stride 1 --fp32-body`.

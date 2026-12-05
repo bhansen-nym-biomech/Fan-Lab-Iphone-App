@@ -22,6 +22,10 @@ targets:
       - RigidBatTrackTests.swift
       - LiveSwingMovieWriter.swift
       - LiveSwingMovieWriterTests.swift
+      - FavoriteMetChallenge.swift
+      - FavoriteMetTrackingQuality.swift
+      - FavoriteMetChallengeTests.swift
+      - FavoriteMetUITests.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.fanlab.matchtests.ui

@@ -515,7 +515,7 @@ struct MatchReelView: View {
 
 /// Keep the touch target mounted while the presentation freezes or seeks the clock.
 /// Accessibility increments move the playhead without entering a touch-drag session.
-private struct ComparisonSeekSlider: UIViewRepresentable {
+struct ComparisonSeekSlider: UIViewRepresentable {
     let seconds: Double
     let duration: Double
     let tint: UIColor

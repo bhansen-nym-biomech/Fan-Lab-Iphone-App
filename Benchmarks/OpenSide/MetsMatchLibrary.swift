@@ -20,10 +20,24 @@ struct MetsMatchResult {
     let cosine: Double
     /// Best batting-side reference per player, in decreasing score order.
     let carousel: [MetsMatchPlayer]
+    fileprivate let referenceScores: [String: Double]
+    fileprivate let versionID: String
+
+    func cosine(for referenceID: String) -> Double? { referenceScores[referenceID] }
 }
 
 struct MetsMatchLibrary {
-    private let players: [MetsMatchPlayer]
+    let players: [MetsMatchPlayer]
+    /// The catalog binds this release's model checkpoint, batting sides and motion hashes.
+    let versionID: String
+
+    func boardVersion(practice: Bool) -> String {
+        Self.boardVersion(versionID: versionID, practice: practice)
+    }
+
+    fileprivate static func boardVersion(versionID: String, practice: Bool) -> String {
+        practice ? versionID + "|film-room" : versionID
+    }
 
     private struct Catalog: Decodable {
         let version, dimension, checkpointStep: Int
@@ -50,7 +64,8 @@ struct MetsMatchLibrary {
     }
 
     static func load(directory: URL, schemaURL: URL) throws -> Self {
-        let catalog = try JSONDecoder().decode(Catalog.self, from: Data(contentsOf: directory.appendingPathComponent("library.json")))
+        let manifest = try Data(contentsOf: directory.appendingPathComponent("library.json"))
+        let catalog = try JSONDecoder().decode(Catalog.self, from: manifest)
         let schema = try JSONDecoder().decode(ModelSchema.self, from: Data(contentsOf: schemaURL))
         guard catalog.version == 1, catalog.dimension == 2048, catalog.scope == "new-york-mets-mlb",
               schema.checkpoint.source_checkpoint_sha256 == catalog.checkpointSHA256,
@@ -88,7 +103,8 @@ struct MetsMatchLibrary {
                                    portraitURL: directory.appendingPathComponent(row.portrait), teamLogoURL: teamLogo,
                                    embeddingNorm: norm)
         }
-        return Self(players: players)
+        let catalogHash = SHA256.hash(data: manifest).map { String(format: "%02x", $0) }.joined()
+        return Self(players: players, versionID: "whole-cosine-v1/" + catalogHash)
     }
 
     func match(embedding query: [Float]) throws -> MetsMatchResult {
@@ -110,7 +126,9 @@ struct MetsMatchLibrary {
         var seen = Set<String>()
         let reel = scores.compactMap { seen.insert($0.player.playerID).inserted ? $0.player : nil }
         return MetsMatchResult(winner: best.player, percent: Int((100 * best.cosine).rounded()),
-                               cosine: best.cosine, carousel: reel)
+                               cosine: best.cosine, carousel: reel,
+                               referenceScores: Dictionary(uniqueKeysWithValues: scores.map { ($0.player.id, $0.cosine) }),
+                               versionID: versionID)
     }
 
     /// Same 120-Hz resampling, 20-ms Gaussian and central difference as the deck comparison.
@@ -142,5 +160,19 @@ struct MetsMatchLibrary {
             if speedSquared > largest { largest = speedSquared; peak = i }
         }
         return motion.time_seconds[2 * peak]
+    }
+}
+
+extension FavoriteMetStandings {
+    @discardableResult
+    func record(swingID: UUID, participantID: UUID, referenceID: String,
+                versionID: String, match: MetsMatchResult, practice: Bool = false) throws -> ChallengeAttempt {
+        guard versionID == match.versionID, let score = match.cosine(for: referenceID) else {
+            throw BenchmarkFailure("This batting-side reference is unavailable for scoring.")
+        }
+        let boardVersion = MetsMatchLibrary.boardVersion(versionID: versionID, practice: practice)
+        return try record(ChallengeAttempt(swingID: swingID, participantID: participantID,
+                                           referenceID: referenceID, versionID: boardVersion, cosine: score,
+                                           closestReferenceID: match.winner.id, closestCosine: match.cosine))
     }
 }

@@ -39,6 +39,10 @@ struct MatchReelScene: UIViewRepresentable {
     var onStageTap: () -> Void = {}
     var onOrbitStart: () -> Void = {}
     var resetOrbitID = 0
+    /// A chosen-player challenge opens directly into comparison with one reference.
+    var comparisonReference: MetsMatchPlayer?
+    var onFirst3D: ((Double, Double, Double, ReplayRig) -> Void)?
+    private var selectedReference: MetsMatchPlayer { comparisonReference ?? match.winner }
 
     func makeCoordinator() -> Renderer { Renderer(self) }
 
@@ -105,8 +109,8 @@ struct MatchReelScene: UIViewRepresentable {
             : nil
         switch phase {
         case .spin: view.accessibilityLabel = "Mets Man swing carousel"
-        case .reveal: view.accessibilityLabel = "Matched swing, " + match.winner.name
-        case .comparison: view.accessibilityLabel = split ? "Your swing on the left, " + match.winner.name + " on the right" : "Your swing overlaid with " + match.winner.name
+        case .reveal: view.accessibilityLabel = "Matched swing, " + selectedReference.name
+        case .comparison: view.accessibilityLabel = split ? "Your swing on the left, " + selectedReference.name + " on the right" : "Your swing overlaid with " + selectedReference.name
         }
     }
 
@@ -137,6 +141,7 @@ struct MatchReelScene: UIViewRepresentable {
         private var worldWidth: Float = 4
         private var announced = false
         private var waitingForFirstFrame = false
+        private var reportedPresentation = false
         private var failed = false
         private var wheelBounds = ReelBounds()
         private var yaw: Float = 0
@@ -183,13 +188,15 @@ struct MatchReelScene: UIViewRepresentable {
             }
 
             let match = parent.match, swing = parent.motion, side = parent.battingSide
+            let reference = parent.selectedReference
+            let candidates = parent.comparisonReference == nil ? match.carousel : []
             // Archive decoding, mesh preparation and the full-swing framing pass
             // finish before the clock starts. Only the three nearest wheel actors draw.
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 do {
-                    var seen = Set([match.winner.id])
-                    var lineup = Array(match.carousel.filter { seen.insert($0.id).inserted }.prefix(4))
-                    lineup.append(match.winner)
+                    var seen = Set([reference.id])
+                    var lineup = Array(candidates.filter { seen.insert($0.id).inserted }.prefix(4))
+                    lineup.append(reference)
                     let actors = try lineup.map { try ReelActor(motion: $0.motion, side: $0.side) }
                     let user = try ReelActor(motion: swing, side: side)
                     guard let last = actors.last else { throw BenchmarkFailure("No Mets match is available.") }
@@ -197,7 +204,7 @@ struct MatchReelScene: UIViewRepresentable {
                         actor.root.categoryBitMask = mask
                         actor.root.enumerateChildNodes { node, _ in node.categoryBitMask = mask }
                     }
-                    let alignment = try ReelAlignment(query: user, winner: last, winnerPeak: match.winner.peakTime)
+                    let alignment = try ReelAlignment(query: user, winner: last, winnerPeak: reference.peakTime)
                     var bounds = ReelBounds()
                     for actor in actors {
                         // Normalize scale in the wheel only. The overlay retains
@@ -363,7 +370,7 @@ struct MatchReelScene: UIViewRepresentable {
             }
             if phaseChanged || layoutChanged {
                 let label = isComparison ? (split ? "sideBySide" : "overlay") : String(describing: phase)
-                let name = parent.match.winner.name
+                let name = parent.selectedReference.name
                 let count = wheel.filter { !$0.root.isHidden }.count + (query.root.isHidden ? 0 : 1)
                 command.addCompletedHandler { buffer in
                     if buffer.status == .completed { print("REEL_FRAME \(label) winner=\(name) actors=\(count)") }
@@ -381,8 +388,34 @@ struct MatchReelScene: UIViewRepresentable {
                     }
                 }
             }
+            if parent.onFirst3D != nil, !reportedPresentation {
+                let submitted = CACurrentMediaTime()
+                #if targetEnvironment(simulator)
+                command.addCompletedHandler { [weak self] buffer in
+                    let callback = CACurrentMediaTime()
+                    guard buffer.status == .completed else { return }
+                    DispatchQueue.main.async { [weak self] in
+                        self?.reportPresentation(0, submitted: submitted, callback: callback)
+                    }
+                }
+                #else
+                drawable.addPresentedHandler { [weak self] drawable in
+                    let presented = drawable.presentedTime, callback = CACurrentMediaTime()
+                    guard presented > 0 else { return }
+                    DispatchQueue.main.async { [weak self] in
+                        self?.reportPresentation(presented, submitted: submitted, callback: callback)
+                    }
+                }
+                #endif
+            }
             command.present(drawable)
             command.commit()
+        }
+
+        private func reportPresentation(_ presented: Double, submitted: Double, callback: Double) {
+            guard !closed, !reportedPresentation, let report = parent.onFirst3D else { return }
+            reportedPresentation = true
+            report(presented, submitted, callback, .metsMan)
         }
     }
 }
