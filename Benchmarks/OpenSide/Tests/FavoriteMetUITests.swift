@@ -13,8 +13,12 @@ final class FavoriteMetUITests: XCTestCase {
         XCTAssertEqual(study.label, "Study 3D Swing")
         XCTAssertEqual(start.label, "Try to Match")
         XCTAssertTrue(study.isHittable && start.isHittable)
+        let leftMargin = verifyLeaderboardLayout(in: app)
+        capture("Leaderboard in left landscape")
         rotate(.landscapeRight, app: app, control: start)
         XCTAssertTrue(study.isHittable && start.isHittable)
+        let rightMargin = verifyLeaderboardLayout(in: app)
+        XCTAssertLessThanOrEqual(min(leftMargin, rightMargin), 22, "Use the clear edge for navigation.")
         capture("Player bio in opposite landscape")
         app.buttons["challengeSide-R"].tap()
         capture("Player bio and global standings")
@@ -64,6 +68,34 @@ final class FavoriteMetUITests: XCTestCase {
         XCTAssertTrue(sharedStanding("QA Cedar", app).exists)
     }
 
+    func testNavigationRailStaysInPlaceAcrossScreens() throws {
+        let app = try launchCamera("jack")
+        let destinations = ["cameraModeButton", "swingLibraryButton", "favoriteMetBoardsButton"]
+        for orientation in [UIDeviceOrientation.landscapeLeft, .landscapeRight] {
+            app.buttons["cameraModeButton"].tap()
+            rotate(orientation, app: app, control: app.buttons["startCameraCountdown"])
+            XCTAssertTrue(app.buttons["cameraModeButton"].isSelected)
+            let cameraFrames = destinations.map { app.buttons[$0].frame }
+            app.buttons["swingLibraryButton"].tap()
+            XCTAssertTrue(app.buttons["swingLibraryButton"].isSelected)
+            verifyRailFrames(in: app, for: destinations, expected: cameraFrames)
+            openLindorBoard(app)
+            verifyRailFrames(in: app, for: destinations, expected: cameraFrames)
+            app.buttons["challengeStudy"].tap()
+            XCTAssertTrue(app.sliders["challengeStudyScrubber"].waitForExistence(timeout: 10))
+            verifyRailFrames(in: app, for: destinations, expected: cameraFrames)
+        }
+    }
+
+    private func verifyRailFrames(in app: XCUIApplication, for destinations: [String], expected: [CGRect]) {
+        for (identifier, oldFrame) in zip(destinations, expected) {
+            let button = app.buttons[identifier]
+            XCTAssertTrue(button.isHittable)
+            XCTAssertEqual(button.frame.midX, oldFrame.midX, accuracy: 1, identifier)
+            XCTAssertEqual(button.frame.midY, oldFrame.midY, accuracy: 1, identifier)
+        }
+    }
+
     private func launchCamera(_ fixture: String) throws -> XCUIApplication {
         continueAfterFailure = false
         let id = try XCTUnwrap(ProcessInfo.processInfo.environment["MATCH_TEST_APP_ID"])
@@ -106,6 +138,32 @@ final class FavoriteMetUITests: XCTestCase {
     private func sharedStanding(_ nickname: String, _ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH 'competitionStanding-' AND label CONTAINS %@", nickname)).firstMatch
+    }
+
+    private func verifyLeaderboardLayout(in app: XCUIApplication) -> CGFloat {
+        let target = app.staticTexts["challengeTargetName"]
+        let rosterRow = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'challengePlayer-' AND label == %@", target.label)).firstMatch
+        let study = app.buttons["challengeStudy"]
+        let start = app.buttons["challengeStart"]
+        let standings = app.staticTexts["Standings"]
+        let rail = [app.buttons["cameraModeButton"], app.buttons["swingLibraryButton"], app.buttons["favoriteMetBoardsButton"]]
+        XCTAssertGreaterThan(rosterRow.frame.width, min(185, app.frame.width * 0.25), "Roster names need room beside the headshot.")
+        XCTAssertGreaterThanOrEqual(standings.frame.minY, max(study.frame.maxY, start.frame.maxY), "Standings belong below the bio and its actions.")
+        for button in rail {
+            XCTAssertTrue(button.isHittable)
+            XCTAssertTrue(app.frame.contains(button.frame), "Navigation must stay within the landscape display.")
+        }
+        let refresh = app.buttons["competitionRefresh"]
+        if refresh.exists {
+            XCTAssertLessThanOrEqual(refresh.frame.maxX, rail[0].frame.minX, "The nav must leave the standings controls clear.")
+        }
+        let margin = app.frame.maxX - rail[0].frame.maxX
+        let report = XCTAttachment(string: "Display \(app.frame), roster row \(rosterRow.frame.width) pt, navigation right margin \(margin) pt.")
+        report.name = "Leaderboard geometry"
+        report.lifetime = .keepAlways
+        add(report)
+        return margin
     }
 
     private func openLindorBoard(_ app: XCUIApplication) {

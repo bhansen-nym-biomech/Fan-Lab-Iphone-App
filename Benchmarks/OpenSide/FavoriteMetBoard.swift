@@ -35,7 +35,7 @@ struct FavoriteMetBoard: View {
                     GeometryReader { geometry in
                         HStack(spacing: 0) {
                             playerList(selected: player)
-                                .frame(width: min(202, max(135, geometry.size.width * 0.24)))
+                                .frame(width: min(300, max(160, geometry.size.width * 0.33)))
                             Divider().overlay(.white.opacity(0.14))
                             playerBoard(player)
                         }
@@ -92,21 +92,11 @@ struct FavoriteMetBoard: View {
         let version = library.boardVersion(practice: false)
         let scores = competition.rows(for: player.playerID, versionID: version)
         let best = scores.first { $0.participantID == store.currentParticipant?.id }
-        return GeometryReader { geometry in
-            if geometry.size.width >= 435 {
-                HStack(spacing: 0) {
-                    playerBio(player, personalBest: best?.percent)
-                    Divider().overlay(.white.opacity(0.14))
-                    standings(player, version: version)
-                        .frame(width: min(290, max(175, geometry.size.width * 0.43)))
-                }
-            } else {
-                VStack(spacing: 0) {
-                    playerBio(player, personalBest: best?.percent, compact: true)
-                        .frame(height: min(geometry.size.height * 0.57, 165))
-                    Divider().overlay(.white.opacity(0.14))
-                    standings(player, version: version)
-                }
+        return ScrollView {
+            VStack(spacing: 0) {
+                playerBio(player, personalBest: best?.percent)
+                Divider().overlay(.white.opacity(0.14))
+                standings(player, version: version)
             }
         }
         .task(id: scenePhase == .active && competition.isConfigured ? "\(player.playerID)|\(version)" : nil) {
@@ -118,69 +108,72 @@ struct FavoriteMetBoard: View {
         }
     }
 
-    private func playerBio(_ player: MetsMatchPlayer, personalBest: Int?, compact: Bool = false) -> some View {
+    private func playerBio(_ player: MetsMatchPlayer, personalBest: Int?) -> some View {
         let sides = library.players.filter { $0.playerID == player.playerID }.sorted { $0.side < $1.side }
-        return ScrollView {
-            VStack(alignment: .leading, spacing: compact ? 5 : 12) {
-                HStack(spacing: 10) {
-                    FavoriteMetPortrait(player: player, size: compact ? 38 : 54)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(player.name).font(compact ? .headline : .title3.bold())
-                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("challengeTargetName")
-                        if sides.count == 1 {
-                            Text(player.side == "L" ? "Left-handed hitter" : "Right-handed hitter")
-                                .font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            HStack(spacing: 4) {
-                                ForEach(sides, id: \.id) { reference in
-                                    let active = reference.id == player.id
-                                    Button { selectedID = reference.id } label: {
-                                        Text(reference.side == "L" ? "LHH" : "RHH").font(.caption.bold())
-                                            .padding(.horizontal, 7).padding(.vertical, 3)
-                                            .background(active ? .white.opacity(0.19) : .clear, in: Capsule())
-                                            .padding(.vertical, 4)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel(reference.side == "L" ? "Left-handed swing" : "Right-handed swing")
-                                    .accessibilityAddTraits(active ? .isSelected : [])
-                                    .accessibilityIdentifier("challengeSide-\(reference.side)")
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                FavoriteMetPortrait(player: player, size: 48)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(player.name).font(.title3.bold())
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("challengeTargetName")
+                    if sides.count == 1 {
+                        Text(player.side == "L" ? "Left-handed hitter" : "Right-handed hitter")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        HStack(spacing: 4) {
+                            ForEach(sides, id: \.id) { reference in
+                                let active = reference.id == player.id
+                                Button { selectedID = reference.id } label: {
+                                    Text(reference.side == "L" ? "LHH" : "RHH").font(.caption.bold())
+                                        .padding(.horizontal, 7).padding(.vertical, 3)
+                                        .background(active ? .white.opacity(0.19) : .clear, in: Capsule())
+                                        .padding(.vertical, 4)
                                 }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(reference.side == "L" ? "Left-handed swing" : "Right-handed swing")
+                                .accessibilityAddTraits(active ? .isSelected : [])
+                                .accessibilityIdentifier("challengeSide-\(reference.side)")
                             }
                         }
                     }
                 }
-                Button { studying = true } label: {
-                    Label("Study 3D Swing", systemImage: "play.circle.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(minHeight: compact ? 30 : 40)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .foregroundStyle(Color(red: 0.60, green: 0.81, blue: 1))
-                .buttonStyle(.plain).accessibilityIdentifier("challengeStudy")
-
-                Button { onChallenge(player) } label: {
-                    Label("Try to Match", systemImage: "figure.baseball")
-                        .font(.headline).frame(maxWidth: .infinity)
-                        .frame(minHeight: compact ? 34 : 44)
-                        .background(Color(red: 0.05, green: 0.36, blue: 0.67), in: RoundedRectangle(cornerRadius: 10))
-                }
-                .buttonStyle(.plain).accessibilityIdentifier("challengeStart")
-
+                Spacer(minLength: 0)
                 if let personalBest {
                     Text("Your best · \(personalBest)%")
                         .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         .accessibilityIdentifier("challengePersonalBest")
                 }
             }
-            .padding(.horizontal, compact ? 12 : 16).padding(.vertical, compact ? 6 : 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { swingActions(player) }
+                VStack(alignment: .leading, spacing: 4) { swingActions(player) }
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(LinearGradient(colors: [Color(red: 0.08, green: 0.20, blue: 0.33),
                                             Color(red: 0.045, green: 0.09, blue: 0.14)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing))
+    }
+
+    @ViewBuilder
+    private func swingActions(_ player: MetsMatchPlayer) -> some View {
+        Button { studying = true } label: {
+            Label("Study 3D Swing", systemImage: "play.circle.fill")
+                .font(.subheadline.weight(.semibold)).fixedSize(horizontal: true, vertical: false)
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .foregroundStyle(Color(red: 0.60, green: 0.81, blue: 1))
+        .buttonStyle(.plain).accessibilityIdentifier("challengeStudy")
+
+        Button { onChallenge(player) } label: {
+            Label("Try to Match", systemImage: "figure.baseball")
+                .font(.headline).fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44)
+                .background(Color(red: 0.05, green: 0.36, blue: 0.67), in: RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain).accessibilityIdentifier("challengeStart")
     }
 
     private func standings(_ player: MetsMatchPlayer, version: String) -> some View {
@@ -189,7 +182,8 @@ struct FavoriteMetBoard: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 2) {
                 Text("Standings").font(.headline)
-                Spacer(minLength: 0)
+                Spacer(minLength: 4)
+                ChallengeParticipantPicker(store: store)
                 if competition.isConfigured {
                     Button {
                         Task { await competition.refresh(referenceID: player.playerID, versionID: version) }
@@ -201,7 +195,7 @@ struct FavoriteMetBoard: View {
                     .accessibilityValue(hasSnapshot ? "Standings available" : "Waiting for standings")
                     .accessibilityIdentifier("competitionRefresh")
                 }
-            }.padding(.horizontal, 10).frame(minHeight: 42)
+            }.padding(.horizontal, 16).frame(minHeight: 44)
             Divider().overlay(.white.opacity(0.12))
             if let status = competition.status {
                 Text(status).font(.caption).foregroundStyle(.secondary)
@@ -209,24 +203,22 @@ struct FavoriteMetBoard: View {
                     .accessibilityIdentifier("competitionStatus")
             }
             if !scores.isEmpty {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(scores, id: \.participantID) { row in
-                            let isYou = row.participantID == store.currentParticipant?.id
-                            HStack(spacing: 6) {
-                                Text("#\(row.rank)").font(.caption.monospacedDigit().bold())
-                                    .foregroundStyle(row.rank == 1 ? Color.orange : Color.secondary)
-                                Text(row.nickname).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                Spacer(minLength: 2)
-                                Text("\(row.percent)%").font(.callout.monospacedDigit().bold())
-                            }
-                            .padding(.horizontal, 10).frame(minHeight: 36)
-                            .background(isYou ? Color.blue.opacity(0.21) : Color.clear)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Rank \(row.rank), \(row.nickname), \(row.percent) percent match")
-                            .accessibilityIdentifier("competitionStanding-" + row.participantID.uuidString)
-                            Divider().overlay(.white.opacity(0.08))
+                LazyVStack(spacing: 0) {
+                    ForEach(scores, id: \.participantID) { row in
+                        let isYou = row.participantID == store.currentParticipant?.id
+                        HStack(spacing: 6) {
+                            Text("#\(row.rank)").font(.caption.monospacedDigit().bold())
+                                .foregroundStyle(row.rank == 1 ? Color.orange : Color.secondary)
+                            Text(row.nickname).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            Spacer(minLength: 2)
+                            Text("\(row.percent)%").font(.callout.monospacedDigit().bold())
                         }
+                        .padding(.horizontal, 16).frame(minHeight: 36)
+                        .background(isYou ? Color.blue.opacity(0.21) : Color.clear)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Rank \(row.rank), \(row.nickname), \(row.percent) percent match")
+                        .accessibilityIdentifier("competitionStanding-" + row.participantID.uuidString)
+                        Divider().overlay(.white.opacity(0.08))
                     }
                 }
             } else if hasSnapshot {
@@ -237,12 +229,8 @@ struct FavoriteMetBoard: View {
             } else if competition.status == nil {
                 ProgressView("Loading standings").font(.caption).padding(10)
             }
-            Spacer(minLength: 0)
-            Divider().overlay(.white.opacity(0.12))
-            ChallengeParticipantPicker(store: store)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
 }

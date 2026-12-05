@@ -837,6 +837,7 @@ struct BenchmarkScreen: View {
     @Environment(\.scenePhase) private var phase
     @State private var showPrivacy = false
     @State private var showSettings = false
+    @State private var cameraCutoutOnLeft = false
     @AppStorage("swingCountdownSound") private var countdownSoundEnabled = true
     @AppStorage("swingMatchEnabled") private var swingMatchEnabled = true
     @AppStorage("swingMatchUsername") private var swingMatchUsername = ""
@@ -858,8 +859,26 @@ struct BenchmarkScreen: View {
                 captureScreen
             }
         }
-        .onAppear { model.startLaunch() }
+        .onAppear {
+            updateCutoutSide()
+            model.startLaunch()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
+            updateCutoutSide()
+        }
         .onChange(of: phase) { _, phase in model.visibilityChanged(phase == .active) }
+    }
+
+    private func updateCutoutSide() {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        switch UIDevice.current.orientation {
+        case .landscapeLeft: cameraCutoutOnLeft = true
+        case .landscapeRight: cameraCutoutOnLeft = false
+        default:
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                .first { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }
+            cameraCutoutOnLeft = scene?.effectiveGeometry.interfaceOrientation == .landscapeRight
+        }
     }
 
     @ViewBuilder private func playback(_ swing: BenchmarkCompletion) -> some View {
@@ -927,14 +946,18 @@ struct BenchmarkScreen: View {
 
     private var captureScreen: some View {
         GeometryReader { geometry in
+            // The phone reserves space at both ends. Use the outer edge for the
+            // navigation rail whenever the camera cutout is on the opposite side.
+            let railEdge: Edge.Set = cameraCutoutOnLeft ? .trailing : []
             ZStack(alignment: .trailing) {
-                Color.black.ignoresSafeArea()
+                (model.inputMode == .leaderboards ? Color(red: 0.045, green: 0.077, blue: 0.12) : Color.black)
+                    .ignoresSafeArea()
                 Group {
                     if model.inputMode == .leaderboards {
                         if let catalog = model.metCatalog {
                             FavoriteMetBoard(library: catalog, store: model.standings, competition: model.competition,
                                 initialReferenceID: model.lastBoardReferenceID,
-                                onChallenge: model.startChallenge).padding(.trailing, 64)
+                                onChallenge: model.startChallenge).padding(.trailing, SwingOperatorRail.gutter)
                         } else if let error = model.catalogError {
                             VStack { Text(error); Button("Retry", action: model.loadMetCatalog) }
                         } else {
@@ -944,14 +967,14 @@ struct BenchmarkScreen: View {
                         SwingLibraryPanel(model: model, backup: model.cloudBackup) { entry in
                             model.openSavedSwing(entry)
                         }
-                        .padding(.trailing, 72)
+                        .padding(.trailing, SwingOperatorRail.gutter)
                     } else if let result = model.completion {
                         HStack(spacing: 16) {
                             media.frame(maxWidth: .infinity, maxHeight: .infinity)
                             ScrollView { replayActions(result) }
                                 .frame(width: min(252, geometry.size.width * 0.34))
                         }
-                        .padding(12).padding(.trailing, 64)
+                        .padding(12).padding(.trailing, SwingOperatorRail.gutter)
                     } else if let swing = model.processingSwing {
                         SwingProcessingView(swing: swing)
                     } else {
@@ -959,12 +982,21 @@ struct BenchmarkScreen: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea(.container, edges: model.inputMode == .camera && model.completion == nil ? [] : railEdge)
                 .accessibilityHidden(showSettings)
                 if !model.busy && !showSettings {
                     SwingOperatorRail(selected: model.inputMode, select: { destination in
                         if destination != model.inputMode || model.completion != nil { model.switchInput(destination) }
-                    }, hasLeaderboards: model.matchingAvailable,
-                       openSettings: model.inputMode == .leaderboards || (model.inputMode == .camera && model.completion == nil) ? nil : { showSettings = true })
+                    }, hasLeaderboards: model.matchingAvailable)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                    .ignoresSafeArea(.container, edges: railEdge)
+                    if model.inputMode == .library || (model.inputMode == .camera && model.completion != nil) {
+                        VStack {
+                            Spacer()
+                            SwingSettingsButton { showSettings = true }
+                        }
+                        .padding(.trailing, 12).padding(.bottom, 12)
+                    }
                 }
                 if showSettings {
                     SwingCaptureSettingsPanel(model: model, swingMatchEnabled: $swingMatchEnabled,

@@ -1,34 +1,26 @@
 import SwiftUI
 
 struct SwingOperatorRail: View {
+    static let gutter: CGFloat = 60
     let selected: SwingInputMode
     let select: (SwingInputMode) -> Void
     let hasLeaderboards: Bool
-    let openSettings: (() -> Void)?
 
     var body: some View {
-        ZStack(alignment: .trailing) {
-            VStack(spacing: 2) {
-                destination(.camera, "Capture", "camera.fill", "cameraModeButton")
-                destination(.library, "Library", "rectangle.stack.fill", "swingLibraryButton")
-                if hasLeaderboards {
-                    destination(.leaderboards, "Leaderboards", "trophy.fill", "favoriteMetBoardsButton")
-                }
-            }
-            .padding(4)
-            .background(.black.opacity(0.78), in: Capsule())
-            .overlay { Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 1) }
-            if let openSettings {
-                VStack {
-                    Spacer()
-                    SwingSettingsButton(action: openSettings)
-                }
+        VStack(spacing: 2) {
+            destination(.camera, "Capture", "camera.fill", "cameraModeButton")
+            destination(.library, "Library", "rectangle.stack.fill", "swingLibraryButton")
+            if hasLeaderboards {
+                destination(.leaderboards, "Leaderboards", "trophy.fill", "favoriteMetBoardsButton")
             }
         }
+        .padding(4)
+        .background(.black.opacity(0.78), in: Capsule())
+        .overlay { Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 1) }
         .foregroundStyle(.white)
         .buttonStyle(.plain)
         .padding(.vertical, 12)
-        .padding(.trailing, 12)
+        .padding(.trailing, 4)
     }
 
     private func destination(_ mode: SwingInputMode, _ label: String, _ symbol: String, _ id: String) -> some View {
