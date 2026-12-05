@@ -25,6 +25,9 @@ final class CameraLibraryReplayTests: XCTestCase {
         XCTAssertTrue(number.waitForExistence(timeout: 5))
         XCTAssertFalse(swing.exists)
         XCTAssertTrue(swing.waitForExistence(timeout: 5))
+        let cueFrame = swing.frame
+        XCTAssertEqual(cueFrame.midX, app.frame.midX, accuracy: 2)
+        XCTAssertEqual(cueFrame.midY, app.frame.midY, accuracy: 2)
         capture("SWING recording cue")
         XCTAssertEqual(swing.label.uppercased(), "SWING!")
         XCTAssertFalse(number.exists)
