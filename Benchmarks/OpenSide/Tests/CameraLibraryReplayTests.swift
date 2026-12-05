@@ -1,6 +1,37 @@
 import XCTest
 
 final class CameraLibraryReplayTests: XCTestCase {
+    func testRecordingCueFollowsCountdownAndClears() throws {
+        continueAfterFailure = false
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["COMPETITION_TEST_WRITES"] == "YES",
+                          "This camera fixture also exercises the private cloud backup.")
+        let app = XCUIApplication(bundleIdentifier: try XCTUnwrap(ProcessInfo.processInfo.environment["MATCH_TEST_APP_ID"]))
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launchArguments = ["-simulate-camera", "jack", "-frames", "120"]
+        app.launch()
+        let start = app.buttons["startCameraCountdown"]
+        let cancel = app.buttons["cancelCameraCountdown"]
+        let number = app.descendants(matching: .any)["swingCountdownNumber"].firstMatch
+        let swing = app.descendants(matching: .any)["swingRecordingCue"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        start.tap()
+        XCTAssertTrue(number.waitForExistence(timeout: 5))
+        XCTAssertFalse(swing.exists)
+        cancel.tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 3))
+        XCTAssertFalse(swing.waitForExistence(timeout: 4), "A canceled countdown must never give the swing cue.")
+
+        start.tap()
+        XCTAssertTrue(number.waitForExistence(timeout: 5))
+        XCTAssertFalse(swing.exists)
+        XCTAssertTrue(swing.waitForExistence(timeout: 5))
+        capture("SWING recording cue")
+        XCTAssertEqual(swing.label.uppercased(), "SWING!")
+        XCTAssertFalse(number.exists)
+        XCTAssertTrue(app.images["processingSwingStill"].waitForExistence(timeout: 12))
+        XCTAssertFalse(swing.exists, "The recording cue must clear at the end of the take.")
+    }
+
     func testLibraryShowsAutomaticSyncWithoutAKey() throws {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: try XCTUnwrap(ProcessInfo.processInfo.environment["MATCH_TEST_APP_ID"]))

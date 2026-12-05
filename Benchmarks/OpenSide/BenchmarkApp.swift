@@ -350,6 +350,17 @@ final class BenchmarkModel: ObservableObject {
         let sounds = countdownSound ? CameraCountdownSounds() : nil
         defer { sounds?.stop(); cameraCue = nil }
         try await countDown(sounds: sounds)
+        let takeID = runID
+        let recordingStarted: @MainActor @Sendable () -> Void = { [weak self] in
+            guard let self, self.runID == takeID, self.cameraCue != nil, !self.backgrounded else { return }
+            self.cameraCue = .recording
+            sounds?.play(start: true)
+        }
+        let recordingStopped: @MainActor @Sendable () -> Void = { [weak self] in
+            guard let self, self.runID == takeID else { return }
+            self.cameraCue = nil
+        }
+        guard !backgrounded, UIApplication.shared.applicationState == .active else { throw CancellationError() }
         #if targetEnvironment(simulator)
         if let sample = simulatorCameraSample {
             let asset = AVURLAsset(url: sample.url)
@@ -357,10 +368,14 @@ final class BenchmarkModel: ObservableObject {
                 throw BenchmarkFailure("Could not open the simulator capture.")
             }
             let duration = min(try await asset.load(.duration).seconds, Double(count) / 60)
+            guard !backgrounded, UIApplication.shared.applicationState == .active else { throw CancellationError() }
+            recordingStarted()
             preview?.play()
             defer { preview?.pause() }
             try await Task.sleep(for: .seconds(duration))
             let arrival = CACurrentMediaTime()
+            recordingStopped()
+            guard !backgrounded else { throw CancellationError() }
             export.timeRange = CMTimeRange(start: .zero, duration: CMTime(seconds: duration, preferredTimescale: 60000))
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("simulator-\(UUID()).mov")
             try await export.export(to: url, as: .mov)
@@ -368,7 +383,12 @@ final class BenchmarkModel: ObservableObject {
                                      duration: duration, droppedFrames: 0, exposureMetrics: ["simulated_capture": 1])
         }
         #endif
-        return try await capture.capture(count: count)
+        if automaticMode != nil {
+            recordingStarted()
+            return try await capture.capture(count: count)
+        }
+        return try await capture.capture(count: count, onRecordingStarted: recordingStarted,
+                                         onRecordingStopped: recordingStopped)
     }
 
     private func playSampleTake(_ sample: FilmRoomSample) async throws {
@@ -394,7 +414,15 @@ final class BenchmarkModel: ObservableObject {
             competition.resume()
         }
         if !active && (busy || (completion != nil && !reported)) { backgrounded = true }
-        if !active { cancelCameraCountdown() }
+        if !active {
+            capture.cancelLightCues()
+            cancelCameraCountdown()
+            if cameraCue != nil {
+                capture.stop()
+                cameraCue = nil
+                preview?.pause()
+            }
+        }
         if busy { return }
         guard launchHandled, inputMode == .camera else { return }
         if active { preparePreview() }
@@ -553,8 +581,6 @@ final class BenchmarkModel: ObservableObject {
                 try await Task.sleep(for: .seconds(1))
             }
             try Task.checkCancellation()
-            cameraCue = .recording
-            sounds?.play(start: true)
         }
         countdownTask = task
         defer { countdownTask = nil }

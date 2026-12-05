@@ -2,6 +2,53 @@ import AVFoundation
 import QuartzCore
 import CoreMotion
 
+/// Drive the rear LED off the capture queue so device configuration can't stall the writer.
+private final class CaptureTorchCues: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "fanlab.capture.torch", qos: .userInitiated)
+    private var setLight: (@Sendable (Bool) -> Void)?
+    private var generation: UInt64 = 0
+    private var lit = false
+    private var afterDark: (@Sendable () -> Void)?
+
+    func configure(setLight: @escaping @Sendable (Bool) -> Void) {
+        queue.async { self.setLight = setLight }
+    }
+
+    func pulse(count: Int, finished: (@Sendable () -> Void)? = nil) {
+        queue.async {
+            self.reset()
+            guard self.setLight != nil else { finished?(); return }
+            self.afterDark = finished
+            self.flash(remaining: count, generation: self.generation)
+        }
+    }
+
+    func cancel() { queue.async { self.reset() } }
+
+    private func reset() {
+        generation &+= 1
+        if lit { setLight?(false); lit = false }
+        let completion = afterDark
+        afterDark = nil
+        completion?()
+    }
+
+    private func flash(remaining: Int, generation: UInt64) {
+        guard self.generation == generation, let setLight else { return }
+        setLight(true)
+        lit = true
+        queue.asyncAfter(deadline: .now() + .milliseconds(90)) {
+            guard self.generation == generation else { return }
+            setLight(false)
+            self.lit = false
+            if remaining == 1 { self.reset(); return }
+            self.queue.asyncAfter(deadline: .now() + .milliseconds(110)) {
+                self.flash(remaining: remaining - 1, generation: generation)
+            }
+        }
+    }
+}
+
 struct CapturedBenchmark {
     let url: URL
     let lastFrameArrival: Double
@@ -17,6 +64,10 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
     private let queue = DispatchQueue(label: "fanlab.benchmark.capture", qos: .userInitiated)
     private var configured = false
     private var camera: AVCaptureDevice?
+    private let torch = CaptureTorchCues()
+    private var pendingEndFlash: URL?
+    private var recordingStarted: (@MainActor @Sendable () -> Void)?
+    private var recordingStopped: (@MainActor @Sendable () -> Void)?
     private var exposureSettings = CameraExposureSettings()
     private var recordingExposure = CameraExposureSettings()
     private var exposureMeasurements = CameraExposureMeasurements()
@@ -69,6 +120,7 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
         try await withCheckedThrowingContinuation { (resume: CheckedContinuation<Void, Error>) in
             queue.async {
                 do {
+                    self.pendingEndFlash = nil
                     guard self.motion.isDeviceMotionAvailable else { throw BenchmarkFailure("Physical orientation sensing is required for camera timing") }
                     self.motion.deviceMotionUpdateInterval = 1.0/30
                     self.motion.startDeviceMotionUpdates()
@@ -114,6 +166,14 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
                             connection.isVideoMirrored = false
                         }
                         self.camera = camera
+                        if !self.strictTiming, camera.hasTorch {
+                            self.torch.configure { on in
+                                guard (!on || camera.isTorchAvailable), camera.isTorchModeSupported(on ? .on : .off),
+                                      (try? camera.lockForConfiguration()) != nil else { return }
+                                defer { camera.unlockForConfiguration() }
+                                camera.torchMode = on ? .on : .off
+                            }
+                        }
                         self.configured = true
                     }
                     if !self.strictTiming, let camera = self.camera {
@@ -153,7 +213,9 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
         }
     }
 
-    func capture(count: Int) async throws -> CapturedBenchmark {
+    func capture(count: Int,
+                 onRecordingStarted: (@MainActor @Sendable () -> Void)? = nil,
+                 onRecordingStopped: (@MainActor @Sendable () -> Void)? = nil) async throws -> CapturedBenchmark {
         try await prepareRecording()
         return try await withCheckedThrowingContinuation { resume in
             queue.async {
@@ -162,6 +224,8 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
                 }
                 self.count = 0; self.target = count; self.dropped = 0
                 self.continuation = resume
+                self.recordingStarted = self.strictTiming ? nil : onRecordingStarted
+                self.recordingStopped = self.strictTiming ? nil : onRecordingStopped
                 if self.strictTiming {
                     self.url = FileManager.default.temporaryDirectory.appendingPathComponent("capture-\(UUID().uuidString).mov")
                 }
@@ -174,8 +238,12 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
     }
 
     func stop() {
+        torch.cancel()
         queue.async { self.fail(BenchmarkFailure("Camera recording stopped")) }
     }
+
+    /// A completed file may already be solving while the final short torch pulse is active.
+    func cancelLightCues() { torch.cancel() }
 
     func captureOutput(_ output: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         if continuation != nil && count < target { dropped += 1 }
@@ -211,13 +279,32 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
                     dropped += 1
                     return
                 }
-                if count == 0 { firstPTS = pts.seconds }
+                if count == 0 {
+                    firstPTS = pts.seconds
+                    torch.pulse(count: 2)
+                    if let started = recordingStarted { DispatchQueue.main.async { started() } }
+                    recordingStarted = nil
+                }
                 lastPTS = pts.seconds
                 count += 1
                 if (count - 1).isMultiple(of: 6) || count == target, let camera {
                     exposureMeasurements.append(CameraExposureReading(device: camera))
                 }
                 if count == target {
+                    if let stopped = recordingStopped { DispatchQueue.main.async { stopped() } }
+                    recordingStopped = nil
+                    if camera?.hasTorch == true {
+                        pendingEndFlash = url
+                        torch.pulse(count: 1) { [weak self] in
+                            guard let self else { return }
+                            self.queue.async {
+                                guard self.pendingEndFlash == url else { return }
+                                self.pendingEndFlash = nil
+                                // If encoding finished first, it already handed the file to inference.
+                                if self.url == nil { self.session.stopRunning() }
+                            }
+                        }
+                    }
                     let duration = lastPTS-firstPTS, dropped = self.dropped
                     let exposure = exposureMeasurements.metrics(for: recordingExposure)
                     liveWriter.finish(at: CMTimeAdd(pts, CMTime(value: 1, timescale: 60))) { error in
@@ -230,7 +317,7 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
                             }
                             if let error { self.fail(error); return }
                             self.liveWriter = nil; self.continuation = nil; self.url = nil
-                            self.session.stopRunning()
+                            if self.pendingEndFlash == nil { self.session.stopRunning() }
                             self.motion.stopDeviceMotionUpdates()
                             resume.resume(returning: CapturedBenchmark(url: url, lastFrameArrival: arrival,
                                 fileReady: ready, duration: duration, droppedFrames: dropped, exposureMetrics: exposure))
@@ -294,6 +381,10 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
     }
 
     private func fail(_ error: Error) {
+        pendingEndFlash = nil
+        torch.cancel()
+        recordingStarted = nil
+        recordingStopped = nil
         let resume = continuation; continuation = nil
         let preparation = preparingWriter; preparingWriter = nil
         liveWriter?.cancel(); liveWriter = nil

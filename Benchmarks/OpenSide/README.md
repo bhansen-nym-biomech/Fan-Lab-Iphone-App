@@ -87,9 +87,10 @@ maximum, automatic ISO and −0.5 EV. Choose 1/500, 1/1000, 1/1500 or 1/2000.
 With a specific shutter, picking a supported fixed ISO locks both values.
 Automatic ISO uses the brightness target. Select **Auto** shutter and **0 EV**
 for the original metering. The settings are saved on this device.
-The countdown expands the live preview, shows 3–2–1 and changes to **SWING · REC**
-on the recording cue. Tap the speaker in the preview to mute or enable countdown
-tones, or tap **Cancel** during the countdown to return to setup.
+After 3–2–1, **SWING!** appears in the preview when the first frame enters the recording.
+On supported iPhones, the rear camera light flashes twice at the start and once after the final frame.
+The banner stays on screen through the take. Tap the speaker to change countdown audio or
+tap **Cancel** during the countdown to return to setup.
 The camera receipt includes the requested settings, effective limit and sampled
 shutter and ISO measurements alongside frame drops and bat-tip detections.
 The navigation opens **Capture**, **Library**, or **Leaderboards**. The gear also

@@ -103,6 +103,20 @@ struct CameraCaptureOverlay: View {
             .padding(12)
             .buttonStyle(.plain)
         }
+        .overlay(alignment: .top) {
+            if cue == .recording {
+                Text(verbatim: "SWING!")
+                    .font(.system(size: 48, weight: .black, design: .rounded).italic())
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 22).padding(.vertical, 2)
+                    .background(Color(red: 0.94, green: 1, blue: 0.23),
+                                in: RoundedRectangle(cornerRadius: 12))
+                    .shadow(color: .black.opacity(0.6), radius: 4, y: 2)
+                    .padding(.top, 10)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("swingRecordingCue")
+            }
+        }
         .foregroundStyle(.white)
     }
 
@@ -111,7 +125,7 @@ struct CameraCaptureOverlay: View {
         case nil: return "READY"
         case .getReady: return "GET SET"
         case .countdown: return "COUNTDOWN"
-        case .recording: return "SWING · REC"
+        case .recording: return "REC"
         }
     }
 
