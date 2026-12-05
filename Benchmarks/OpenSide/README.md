@@ -17,15 +17,17 @@ independent signature or certification of the models.
 
 ## Favorite-player challenge
 
-In landscape, tap the trophy to open **Leaderboards**. Pick a Met and a batting side if the player has two references. **Study swing** opens his Mets Man replay with orbit, a scrubber and an A–B loop. In **Who’s up?**, choose a nickname for this turn.
+In landscape, tap the trophy to open **Leaderboards** and pick a Met. In his bio, **Study 3D Swing** opens his Mets Man replay with orbit, a scrubber and an A–B loop. Choose which swing to study when a switch-hitter has two references.
 
-**Live → Try to match** opens the camera. **Practice → Try to match** opens Film Room and works on the iPhone simulator with the bundled sample clips. Each batting-side reference has a separate live and practice board on this device. Each participant’s best whole-swing score sets their rank. An ordinary capture with no target still runs the original closest-Met reveal.
+**Try to Match** opens Capture with that Met as the target. Each Met has one global leaderboard for the current scoring model. A player’s best qualifying camera challenge sets their rank. An ordinary capture with no target still runs the closest-Met reveal.
 
 The challenge result opens paused against the chosen Met. Scrub, switch between side by side and overlay, or compare with the closest Met overall. **Try again** keeps the target selected. Reopen a scored attempt from Library to return to its comparison. To open directly on the roster in a simulator build with matching assets, launch with `-leaderboards`.
 
-On **Capture**, tap the player name or **Who’s up?** to switch hitters or add a nickname. Choose **Left**, **Right**, or **Switch** when adding a player. Capture uses that profile’s batting side. Switch hitters can choose LHH or RHH for the take. Film Room uses the selected clip’s recorded side.
+On **Capture**, tap the player name or **Who’s up?** to switch hitters or add a nickname. Choose **Left**, **Right**, or **Switch** when adding a player. Capture uses that profile’s batting side. Switch hitters can choose LHH or RHH for the take. Hold the phone in either landscape orientation.
 
-To play across devices, open **Leaderboards → Competition**, enter the private room code, select **Live** or **Practice**, then tap **Try to match**. Other phones in the room see your nickname and best score for that Met and reference side. From **On this phone** you can keep playing locally. [Cloud setup and device pairing](CompetitionStorage/README.md)
+Camera captures sync to private Mets storage. Successful reconstructions also sync their tracked frames, solved motion and match data. The leaderboard shows nicknames and best scores. [Automatic capture sync](CaptureStorage/Sync/README.md) · [Leaderboard service](CompetitionStorage/README.md)
+
+For interactive simulator QA, generate a simulator preview with the sample catalog and launch the app with `-simulate-camera auto -leaderboards`. **Start countdown** runs a saved clip through the camera capture pipeline. This stand-in camera is compiled only for Simulator. The navigation destinations are Capture, Library and Leaderboards.
 
 ## Generate
 
@@ -53,17 +55,21 @@ as `benchmark.mov`; changing the filename does not transcode it. Supply a video
 format AVFoundation can decode, with sufficient frames for the selected count.
 The generator does not download footage or models.
 
-### Film Room samples
+### Simulator and benchmark samples
 
-Pass `--samples /path/to/local/sample-directory` to bundle a private replay library.
+Pass `--samples /path/to/local/sample-directory` to bundle clips for the simulated camera or the `-sample CLIP_ID` benchmark.
 The directory contains the original clips and a `Samples.json` array. Each record
 includes `id`, `title`, `group`, `side` (L/R), `file`, `frames`, `fps`,
 `durationSeconds`, `startFrame`, `frameCount`, and `sha256`. The generator
 verifies the bundled media against these hashes and records the manifest hash.
 `frames` records the encoded count and `frameCount` the number presented in the
 movie's playback interval. Some exports carry an extra sample at the exact end
-timestamp. Film Room reads the clip to completion and reconstructs its displayable
-frames at their original timestamps. The interactive Camera screen records at
+timestamp. The saved-clip benchmark reads the clip to completion and reconstructs its displayable
+frames at their original timestamps.
+
+### Record a swing
+
+The interactive Capture screen records at
 up to 1080p and requests 60 fps. Before the countdown, a preview frame supplies
 the format for the H.264 writer. Recording starts at the swing cue. The app
 copies each incoming image into a bounded buffer pool and sends the image and
@@ -72,10 +78,9 @@ lets it absorb a brief encoder stall during the take.
 If the camera skips a frame or the pool fills, recording continues until it has
 written the selected 60 or 120 frames. Playback and reconstruction use their
 actual timestamps, including any gaps.
-Open Side opens in landscape on Capture. Tap **LHH** or **RHH** to set the hitter's
-side, hold the top of the phone to your left, and tap **Start countdown** in the
-bottom-right corner to record. The settings gear sits just to its left on Capture.
-The side selection is also available in the gear and persists between takes.
+Open Side opens on Capture. Select the hitter, hold the phone in either landscape
+orientation, and tap **Start countdown** in the bottom-right corner. Keep that
+orientation through the take. The settings gear sits next to the countdown.
 Use the gear to choose a shutter limit and brightness target while watching
 the live shutter speed and ISO. Interactive recording defaults to a 1/1000 s
 maximum, automatic ISO and −0.5 EV. Choose 1/500, 1/1000, 1/1500 or 1/2000.
@@ -87,10 +92,9 @@ on the recording cue. Tap the speaker in the preview to mute or enable countdown
 tones, or tap **Cancel** during the countdown to return to setup.
 The camera receipt includes the requested settings, effective limit and sampled
 shutter and ISO measurements alongside frame drops and bat-tip detections.
-The right-hand navigation capsule switches between **Capture**, **Film Room**, and
-**Library**. The gear also holds Swing Match and the 60/120-frame choice.
-In Film Room, tap **Choose a clip**, then **Run sample swing**. After a recording
-or sample finishes, a still from the middle of that clip shows the Scoreboard's
+The navigation opens **Capture**, **Library**, or **Leaderboards**. The gear also
+holds Swing Match and the 60/120-frame choice. After a recording finishes,
+a still from the middle of that clip shows the Scoreboard's
 orange sweep while the tracker reports frames processed. The heading changes
 when 3D reconstruction starts and again when the replay is being prepared.
 Reduce Motion keeps the still and progress information visible without the sweep.
@@ -110,7 +114,7 @@ Pass `--rigs /path/to/ReplayRigs` to include the checked Mets Man and anatomical
 skeleton resources. The generator verifies their SHA256SUMS before bundling them.
 In replay, select **Mets Man**, **Skeleton** or **Joints** on the same timeline.
 Drag the scene to orbit, pinch to zoom, or tap **Reset view** to restore the
-starting camera. Each camera or Film Room swing gets one bat length, the median
+starting camera. Each reconstructed swing gets one bat length, the median
 valid 3D knob-to-tip distance in Redshift's body-size units. Each frame keeps
 the reconstructed knob and bat direction. The app places the tip at that
 trial length and enforces it between frames during playback and scrubbing.
@@ -128,7 +132,7 @@ platform under the hitter’s stance, stride and finish. Dragging orbits around
 a fixed pivot, and pinching changes magnification. Switching rigs keeps the
 selected time and camera angle.
 
-After processing a camera capture or Film Room clip, the app plays the source
+After processing an ordinary camera capture, the app plays the source
 video fullscreen at half speed with the tracked body and bat drawn over it.
 It then plays the reconstructed swing at quarter speed with the video in a
 synchronized inset. Both stages have pause and advance controls. With **Swing
@@ -138,15 +142,15 @@ top-right menu opens a saved reconstruction directly in 3D.
 **Library** lists the processed swings on this iPhone by capture time. Reopening
 a swing restores its tracked video, synchronized 3D replay and matching
 embedding from local storage. Each completed camera recording has a persistent
-original even if reconstruction fails. Processed Film Room swings reference
+original even if reconstruction fails. Legacy Film Room swings reference
 their bundled source by ID and checksum. On upgrade, the last compatible
 reconstruction from an earlier build appears as a 3D-only replay.
 
-Builds configured for Mets staff backup automatically queue every new original
-camera recording, even if tracking fails. Staff pair the iPhone once through
-**Library → Cloud backup**. Queued originals upload while the app is open and
-connected, after processing finishes. Library shows **Backed up** when Google
-confirms the upload. Earlier recordings can be backed up individually.
+Every finalized camera take queues its original movie and capture metadata for
+private storage. A successful solve adds 2D tracking, 3D motion and match stats.
+A failed solve adds its failure report. Queued uploads retry after reconnecting.
+Open **Library → Sync status** to check progress. The simulator preview uses
+developer-provisioned access through the local relay. See the [sync guide](CaptureStorage/Sync/README.md) for setup and the physical-device requirements.
 
 The app compares the swing’s whole-motion vector against 15 batting-side
 averages for 14 players in the November 10 Mets roster library. It displays the
@@ -170,8 +174,7 @@ with your swing on the left and the matched swing on the right. Tap **3D
 overlay** on the center divider to align the swings or **Side by side** in
 the lower left to split them again. **Complete** appears in the lower right
 after one full pass of the final split. For a camera take, it opens live Capture
-ready for the next countdown. From Film Room it returns to the sample results.
-From Library it returns to the saved swings.
+ready for the next countdown. From Library it returns to the saved swings.
 Switching back to the split before that first pass finishes restarts it.
 
 Generated files live in the existing gitignored `build-openside/` directory.
@@ -241,8 +244,8 @@ value a separate argument. Modes are `fixture-1`, `fixture-2`, `video`, and
 - **Camera:** measures the separately identified live acquisition and processing
   path. Camera permission is required. The app requests 60 Hz; measured delivered
   PTS, dropped frames and recording completion determine what actually happened.
-  This narrow harness requires landscape with the **top of the phone to your
-  left**, verified continuously using gravity. Other orientations fail the run.
+  Hold the phone in either landscape orientation and maintain that orientation
+  throughout the recording. The harness checks orientation using gravity.
   An explicit `-benchmark camera` run selects the largest rear wide-camera
   format up to 4K that supports 60 Hz.
   Exposure remains automatic; this is not a shutter/accuracy comparison. Model
@@ -272,7 +275,7 @@ File sharing is enabled for extracting local measurement artifacts.
 Add `--profile-inference` to the project generator with the same models,
 compute units and assets as the release being measured. The generator verifies
 the private package, inserts timers in its build-local Swift adapter copies,
-and records the resulting source hashes. Run a Film Room clip with
+and records the resulting source hashes. Run a bundled benchmark clip with
 `-sample CLIP_ID -runs 4` to collect one first prediction and three repeats in
 one app process. See the [interactive performance history](PERFORMANCE.html)
 and its [baseline and update instructions](PERFORMANCE.md).
@@ -299,7 +302,7 @@ clip. A frame without a selected hitter skips the body prediction.
   `upright_render_seconds` times the Core Image upright-frame render.
 
 Processing totals include their corresponding prediction times. Compare these
-columns separately. For Film Room, `clip_to_reconstruction_seconds` starts at
+columns separately. For a bundled benchmark clip, `clip_to_reconstruction_seconds` starts at
 video worker entry before detector construction, and ends with validated 3D
 motion. `sample_playback_end_to_reconstruction_seconds` also includes dispatch
 after the preview ends. For camera swings, the clip-ready metric starts at file

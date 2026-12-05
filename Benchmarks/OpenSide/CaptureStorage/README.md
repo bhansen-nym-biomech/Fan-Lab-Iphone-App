@@ -1,5 +1,7 @@
 # Camera backup access
 
+The simulator redesign uses [automatic capture sync](Sync/README.md). The pairing-file workflow below belongs to the earlier TestFlight builds.
+
 The iPhone stores the processed take and its replay locally. A paired tester can also back up newly recorded camera movies to the release's private Cloud Storage bucket. Film Room and the local replay files stay on the device.
 
 ## Pair a phone

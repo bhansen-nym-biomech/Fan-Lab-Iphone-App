@@ -42,12 +42,14 @@
         <p>MetsMocap asks iOS to exclude the swing library from device backups. You can change the display name in the app and turn off camera access in iPhone Settings. Choose <strong>Delete App</strong> to remove the local library from that iPhone. Offloading the app preserves its documents. Device backups of other data are managed through your Apple settings.</p>
       </section>
       <section aria-labelledby="backup">
-        <h2 id="backup">Camera backup for Mets staff</h2>
+        <h2 id="backup">Camera and swing data for Mets staff</h2>
+        <p>In the global-leaderboard preview, each capture syncs automatically to private Mets storage as connectivity allows. A completed reconstruction also sends the tracked body and bat positions, solved 3D motion, swing embedding, model identifiers and match scores. Mets staff use these records to assess tracking, rerun the models and analyze swing matches. A recording can still sync when tracking fails. The Library shows sync progress.</p>
         <p>Starting with MetsMocap 1.0 build 17, every new original camera recording is queued for backup, including recordings that cannot be tracked. Once the phone is paired with Mets storage and has an internet connection, camera backup uploads the original video and random clip and device identifiers to Sterling Mets LP’s private Google Cloud Storage bucket. Anyone in the frame may be visible to authorized Mets staff who review the footage. You can check backup status in <strong>Library → Cloud backup</strong>.</p>
         <p>Earlier versions with an automatic-backup switch in <strong>Library → Cloud backup</strong> upload recordings when you turn on that switch or select an individual clip. Your Library shows the processed swings saved on this iPhone. Cloud copies persist after app removal. Contact us with the clip reference, recording date or device pairing reference to request access or deletion.</p>
       </section>
       <section aria-labelledby="competition">
-        <h2 id="competition">Optional shared competition</h2>
+        <h2 id="competition">Player challenges and leaderboards</h2>
+        <p>In the global-leaderboard preview, choosing <strong>Try to Match</strong> enters a challenge for the selected Met. The leaderboard uses a random player identifier, your nickname and your best qualifying score. Other players can see your nickname, rank and score. You can also record an ordinary swing without entering a challenge.</p>
         <p>In builds with a competition room, choose <strong>Competition</strong> and enter the room code to play with other phones. Starting a round on that board shares your nickname, a random player identifier and your score for the selected Met. Sterling Mets LP stores the best score per player and board in private Google Cloud Storage. Other room participants can see your nickname, best score and rank. The leaderboard receives no swing recordings, tracking coordinates or 3D replays. A local round stays on this iPhone.</p>
         <p>Leaving the room stops future score submissions from this device. For removal of a shared score, contact the team with your nickname and the leaderboard you played.</p>
       </section>

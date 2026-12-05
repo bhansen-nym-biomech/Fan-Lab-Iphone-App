@@ -32,7 +32,7 @@ export MATCH_TEST_INPUT
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 output="$here/../../../build-openside-ui-tests"
 mkdir -p "$output"
-cp "$here/ComparisonTests.swift" "$here/FilmRoomReplayTests.swift" "$here/TestHost.swift" "$here/../RigidBatTrack.swift" "$here/RigidBatTrackTests.swift" "$output/"
+cp "$here/ComparisonTests.swift" "$here/CameraLibraryReplayTests.swift" "$here/TestHost.swift" "$here/../RigidBatTrack.swift" "$here/RigidBatTrackTests.swift" "$output/"
 cp "$here/../LiveSwingMovieWriter.swift" "$here/LiveSwingMovieWriterTests.swift" "$output/"
 cp "$here/../FavoriteMetChallenge.swift" "$here/FavoriteMetChallengeTests.swift" "$here/FavoriteMetUITests.swift" "$output/"
 cp "$here/../FavoriteMetTrackingQuality.swift" "$output/"

@@ -10,12 +10,10 @@ struct FavoriteMetComparison: View {
     let overall: MetsMatchResult
     let username: String
     let personalBest: Double?
-    let rank: Int?
     @ObservedObject var competition: FavoriteMetCompetition
     let sharedAttempt: ChallengeAttempt?
     let onBack: () -> Void
     let onRetry: () -> Void
-    var isPractice = false
     var onFirst3D: ((Double, Double, Double, ReplayRig) -> Void)?
 
     @State private var showingClosest = false
@@ -45,13 +43,9 @@ struct FavoriteMetComparison: View {
                 Spacer(minLength: 4)
                 if let sharedAttempt {
                     competitionStanding(sharedAttempt)
-                } else if let personalBest, let rank {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("Personal best \(Int((personalBest * 100).rounded()))%")
-                            .font(.subheadline.bold())
-                        Text(isPractice ? "#\(rank) on practice board" : "#\(rank) on this board")
-                            .font(.caption2).foregroundStyle(.secondary)
-                    }.accessibilityIdentifier("favoriteTargetStanding")
+                } else if let personalBest {
+                    Text("Personal best \(Int((personalBest * 100).rounded()))%")
+                        .font(.subheadline.bold()).accessibilityIdentifier("favoriteTargetStanding")
                 }
                 Button("Try again", action: onRetry)
                     .font(.subheadline.bold()).buttonStyle(.borderedProminent)
@@ -91,21 +85,22 @@ struct FavoriteMetComparison: View {
             if let url = target.portraitURL { portrait = UIImage(contentsOfFile: url.path) }
         }
         .task(id: sharedAttempt?.swingID) {
-            guard let attempt = sharedAttempt, competition.isJoined else { return }
-            await competition.refresh(referenceID: attempt.referenceID, versionID: attempt.versionID)
+            guard let attempt = sharedAttempt, let playerID = attempt.globalBoardPlayerID,
+                  competition.isConfigured else { return }
+            await competition.refresh(referenceID: playerID, versionID: attempt.versionID)
         }
     }
 
     private func competitionStanding(_ attempt: ChallengeAttempt) -> some View {
-        let standing = competition.rows(for: attempt.referenceID, versionID: attempt.versionID)
+        let standing = competition.rows(for: target.playerID, versionID: attempt.versionID)
             .first { $0.participantID == attempt.participantID }
         return VStack(alignment: .trailing, spacing: 2) {
             if let standing, standing.score >= attempt.cosine {
                 Text("Best \(standing.percent)%").font(.subheadline.bold())
-                Text("#\(standing.rank) in competition").font(.caption2).foregroundStyle(.secondary)
+                Text("#\(standing.rank) on leaderboard").font(.caption2).foregroundStyle(.secondary)
             } else {
-                Text("Competition").font(.subheadline.bold())
-                Text(competition.isJoined ? (competition.status ?? "Updating standings…") : "Join from Leaderboards")
+                Text("Leaderboard").font(.subheadline.bold())
+                Text(competition.status ?? (competition.isConfigured ? "Updating standings…" : "Standings unavailable"))
                     .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
             }
         }.accessibilityIdentifier("favoriteCompetitionStanding")

@@ -66,7 +66,8 @@ enum SwingLibrary {
     }
 
     static func save(id: UUID, capturedAt: Date, swing: BenchmarkCompletion, sample: FilmRoomSample?,
-                     packageRelease: String, directory: URL = SwingLibrary.directory) throws -> Entry {
+                     packageRelease: String, targetReferenceID: String? = nil, matchLibrary: MetsMatchLibrary? = nil,
+                     directory: URL = SwingLibrary.directory) throws -> Entry {
         let destination = directory.appendingPathComponent(id.uuidString, isDirectory: true)
         if FileManager.default.fileExists(atPath: destination.path) { return try readEntry(in: destination, expectedID: id) }
         guard let replay = swing.videoReplay, ["L", "R"].contains(swing.battingSide), !packageRelease.isEmpty else {
@@ -96,6 +97,31 @@ enum SwingLibrary {
             let encoder = JSONEncoder()
             try encoder.encode(swing.motion).write(to: staged.appendingPathComponent("motion.json"))
             try encoder.encode(tracking).write(to: staged.appendingPathComponent("tracking.json"))
+            if source == .camera {
+                let modelReceipt = Bundle.main.url(forResource: "benchmark-config", withExtension: "json")
+                    .flatMap { try? Data(contentsOf: $0) }
+                    .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+                var summary: [String: Any] = [
+                    "schemaVersion": 1, "captureID": id.uuidString.lowercased(),
+                    "capturedAt": ISO8601DateFormatter().string(from: capturedAt),
+                    "battingSide": entry.battingSide, "sourceFrames": entry.frameCount,
+                    "outputFrames": swing.motion.time_seconds.count, "durationSeconds": entry.duration,
+                    "solveStatus": "solved", "packageRelease": packageRelease,
+                    "modelProvenance": modelReceipt.filter { ["bodyModel","bodyPrecision","endpointModel","batHead",
+                        "packageManifestSHA256","packageReleaseMetadata","matchLibraryManifestSHA256"].contains($0.key) },
+                    "pipelineMetrics": swing.metrics.filter { $0.value.isFinite },
+                    "appBuild": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+                ]
+                if let targetReferenceID { summary["targetReferenceID"] = targetReferenceID }
+                if let reason = FavoriteMetTrackingQuality.retakeReason(for: swing.videoReplay) {
+                    summary["challengeEligible"] = false; summary["retakeReason"] = reason
+                } else { summary["challengeEligible"] = true }
+                if let matchLibrary, let result = try? matchLibrary.match(embedding: swing.motion.embedding) {
+                    addMatch(result, catalog: matchLibrary, to: &summary)
+                } else { summary["matchStatus"] = "unavailable" }
+                try JSONSerialization.data(withJSONObject: summary, options: .sortedKeys)
+                    .write(to: staged.appendingPathComponent("analysis.json"))
+            }
         }
     }
 
@@ -156,6 +182,82 @@ enum SwingLibrary {
     static func cameraMovieURL(for entry: Entry, directory: URL = SwingLibrary.directory) -> URL? {
         guard entry.source == .camera, entry.hasVideo else { return nil }
         return cameraMovieURL(id: entry.id, directory: directory)
+    }
+
+    static func syncArtifacts(for id: UUID, directory: URL = SwingLibrary.directory) -> [(String, URL)] {
+        let solved = directory.appendingPathComponent(id.uuidString)
+        let status = directory.appendingPathComponent("CaptureStatus").appendingPathComponent(id.uuidString)
+        var artifacts: [(String, URL)] = []
+        if let movie = cameraMovieURL(id: id, directory: directory) { artifacts.append(("original.mov", movie)) }
+        else if (try? readEntry(in: solved, expectedID: id))?.source != .camera { return [] }
+        for (folder, names) in [(status, ["capture.json", "failure.json"]),
+                                (solved, ["tracking.json", "motion.json", "entry.json", "analysis.json"])] {
+            for name in names {
+                let file = folder.appendingPathComponent(name)
+                if FileManager.default.fileExists(atPath: file.path) { artifacts.append((name, file)) }
+            }
+        }
+        return artifacts
+    }
+
+    /// Some older camera entries have the 3D reconstruction but no preserved camera movie or tracking.
+    /// Keep what exists and distinguish a match recalculated today from original model/score evidence.
+    static func recoverCameraAnalytics(directory: URL = SwingLibrary.directory) -> [UUID] {
+        let camera = ((try? list(directory: directory)) ?? []).filter { $0.source == .camera }
+        let matchingRelease = try? BenchmarkConfiguration.load().packageRelease
+        var catalog: MetsMatchLibrary?
+        for entry in camera {
+            let folder = directory.appendingPathComponent(entry.id.uuidString)
+            let file = folder.appendingPathComponent("analysis.json")
+            guard !FileManager.default.fileExists(atPath: file.path) else { continue }
+            struct HistoricalEmbedding: Decodable { let embedding: [Float] }
+            var summary: [String: Any] = [
+                "schemaVersion": 1, "captureID": entry.id.uuidString.lowercased(), "solveStatus":"solved",
+                "capturedAt": ISO8601DateFormatter().string(from: entry.capturedAt), "battingSide": entry.battingSide,
+                "sourceFrames": entry.frameCount, "packageRelease": entry.packageRelease,
+                "analyticsOrigin": "recovered-from-local-library", "matchStatus": "unavailable",
+                "originalAvailable": cameraMovieURL(for: entry, directory: directory) != nil
+            ]
+            if entry.packageRelease == matchingRelease,
+               let data = try? Data(contentsOf: folder.appendingPathComponent("motion.json"), options: .mappedIfSafe),
+               let stored = try? JSONDecoder().decode(HistoricalEmbedding.self, from: data) {
+                if catalog == nil { catalog = try? MetsMatchLibrary.load() }
+                if let catalog, let result = try? catalog.match(embedding: stored.embedding) {
+                    addMatch(result, catalog: catalog, to: &summary)
+                    summary["matchOrigin"] = "recalculated"
+                }
+            }
+            if let data = try? JSONSerialization.data(withJSONObject: summary, options: .sortedKeys) {
+                try? data.write(to: file, options: .atomic)
+            }
+        }
+        return camera.map(\.id)
+    }
+
+    private static func addMatch(_ result: MetsMatchResult, catalog: MetsMatchLibrary, to summary: inout [String: Any]) {
+        summary["matchStatus"] = "scored"
+        summary["catalogVersion"] = catalog.versionID
+        summary["winnerReferenceID"] = result.winner.id
+        summary["winnerCosine"] = result.cosine
+        summary["references"] = catalog.players.compactMap { player -> [String: Any]? in
+            guard let score = result.cosine(for: player.id) else { return nil }
+            return ["id": player.id, "playerID": player.playerID, "side": player.side, "cosine": score]
+        }
+    }
+
+    static func saveCaptureStatus(id: UUID, name: String, fields: [String: Any]) throws {
+        let dir = directory.appendingPathComponent("CaptureStatus").appendingPathComponent(id.uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent(name)
+        guard !FileManager.default.fileExists(atPath: file.path) else { return }
+        var json = fields
+        json["schemaVersion"] = 1; json["captureID"] = id.uuidString.lowercased()
+        #if targetEnvironment(simulator)
+        json["source"] = "simulator-camera"
+        #else
+        json["source"] = "device-camera"
+        #endif
+        try JSONSerialization.data(withJSONObject: json, options: .sortedKeys).write(to: file, options: .atomic)
     }
 
     static func capturedNickname(for id: UUID) -> String? {

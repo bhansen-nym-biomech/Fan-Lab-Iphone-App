@@ -44,6 +44,6 @@ enum SavedReelSwing {
                                          frameCount: receipt.frameCount, mode: receipt.mode, warmth: "saved-reconstruction",
                                          source: receipt.source, battingSide: receipt.replayBattingSide,
                                          capturedNickname: receipt.runID.flatMap { SwingLibrary.capturedNickname(for: $0) })
-        return (result, receipt.mode == "live-camera-end-of-input" ? .camera : .filmRoom)
+        return (result, receipt.mode == "live-camera-end-of-input" ? .camera : .library)
     }
 }

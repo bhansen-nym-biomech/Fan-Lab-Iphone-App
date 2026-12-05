@@ -1,9 +1,8 @@
 import Combine
 import CryptoKit
 import Foundation
-import Security
 
-struct CompetitionRow: Decodable, Identifiable {
+struct CompetitionRow: Codable, Identifiable {
     let participantID: UUID
     let nickname: String
     let score: Double
@@ -60,16 +59,18 @@ struct CompetitionOutbox {
 }
 
 private enum CompetitionFailure: LocalizedError {
-    case message(String)
+    case unavailable
     case http(Int)
+    case invalidStandings
 
     var errorDescription: String? {
         switch self {
-        case .message(let text): return text
-        case .http(401), .http(403): return "Room access was declined. Enter the competition code again."
-        case .http(400), .http(422): return "This score could not be accepted by the competition."
-        case .http(409): return "This competition board is full."
-        case .http: return "The competition is unavailable right now."
+        case .unavailable: return "The leaderboard is unavailable in this build."
+        case .invalidStandings: return "The standings could not be read."
+        case .http(400), .http(404), .http(422): return "This score is ineligible for this leaderboard."
+        case .http(403): return "This player’s score belongs to a different device."
+        case .http(409): return "This leaderboard is full."
+        case .http: return "Couldn’t reach the leaderboard."
         }
     }
 }
@@ -82,22 +83,20 @@ private final class CompetitionDirectConnection: NSObject, URLSessionTaskDelegat
 
 @MainActor
 final class FavoriteMetCompetition: ObservableObject {
-    @Published private(set) var isJoined = false
     @Published private(set) var status: String?
     @Published private var snapshots: [String: [CompetitionRow]] = [:]
     private var requests: [String: Int] = [:]
     private var outbox: CompetitionOutbox?
-    private var credential: String?
-    private var membership = UUID()
-    private var pairingRequest = UUID()
     private var draining: Task<Void, Never>?
     private var retry: Task<Void, Never>?
     private var retrySeconds = 5
     private let origin: URL?
     private let session: URLSession
+    private let bearer: () async throws -> String
     var isConfigured: Bool { origin != nil }
 
-    init() {
+    init(bearer: @escaping () async throws -> String) {
+        self.bearer = bearer
         let value = Bundle.main.object(forInfoDictionaryKey: "MetsMocapCompetitionOrigin") as? String
         origin = Self.originURL(value)
         let configuration = URLSessionConfiguration.ephemeral
@@ -106,13 +105,12 @@ final class FavoriteMetCompetition: ObservableObject {
         configuration.timeoutIntervalForRequest = 12
         session = URLSession(configuration: configuration, delegate: CompetitionDirectConnection(), delegateQueue: nil)
         if let origin {
+            // Old invitation-room submissions keep their own outbox and never appear on global boards.
             let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("FavoriteMetCompetition", isDirectory: true)
+                .appendingPathComponent("FavoriteMetGlobal", isDirectory: true)
                 .appendingPathComponent(Self.digest(origin.absoluteString) + ".json")
             do { outbox = try CompetitionOutbox(file: file) }
-            catch { status = "The pending competition scores could not be opened." }
-            credential = readCode()
-            isJoined = credential != nil
+            catch { status = "The pending scores could not be opened." }
         }
     }
 
@@ -135,8 +133,9 @@ final class FavoriteMetCompetition: ObservableObject {
         SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// The roster's canonical player ID groups both references for a switch hitter.
     static func boardID(referenceID: String, versionID: String) -> String {
-        digest("\(versionID.utf8.count):\(versionID)\(referenceID.utf8.count):\(referenceID)")
+        digest("global-v2/\(versionID.utf8.count):\(versionID)\(referenceID.utf8.count):\(referenceID)")
     }
 
     func rows(for referenceID: String, versionID: String) -> [CompetitionRow] {
@@ -147,101 +146,61 @@ final class FavoriteMetCompetition: ObservableObject {
         snapshots[Self.boardID(referenceID: referenceID, versionID: versionID)] != nil
     }
 
-    func join(code: String) async throws {
-        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard origin != nil, (1...256).contains(trimmed.utf8.count),
-              trimmed.utf8.allSatisfy({ (33...126).contains($0) }) else {
-            throw CompetitionFailure.message("Enter a valid competition code.")
-        }
-        let requestID = UUID()
-        pairingRequest = requestID
-        _ = try await boardRequest(board: Self.boardID(referenceID: "", versionID: ""), item: nil, token: trimmed)
-        guard requestID == pairingRequest else { throw CancellationError() }
-        try saveCode(trimmed)
-        credential = trimmed
-        isJoined = true
-        status = nil
-        startDrain()
-    }
-
-    func leave() {
-        pairingRequest = UUID()
-        do {
-            try outbox?.clear()
-            try saveCode(nil)
-            stopMembership()
-            status = nil
-        } catch { status = "Couldn’t leave the competition on this device." }
-    }
-
-    func resume() {
-        #if targetEnvironment(simulator)
-        if ProcessInfo.processInfo.arguments.contains("-pair-demo-competition") {
-            importSimulatorCode()
-        }
-        #endif
-        if credential == nil { credential = readCode(); isJoined = credential != nil }
-        startDrain()
-    }
+    func resume() { startDrain() }
 
     func enqueue(attempt: ChallengeAttempt, nickname: String) {
-        guard isJoined else { return }
+        guard let player = attempt.globalBoardPlayerID, !player.isEmpty,
+              !attempt.versionID.hasSuffix("|film-room") else { return }
         let trimmed = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...40).contains(trimmed.unicodeScalars.count),
-              !trimmed.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
-            status = "Choose a nickname of 1–40 characters for competition scores."
+              !trimmed.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
+              (-1...1).contains(attempt.cosine), outbox != nil else {
+            status = "Your swing is saved, but its score could not be queued."
             return
         }
-        guard (-1...1).contains(attempt.cosine), outbox != nil else {
-            status = "This score could not be queued. Your local score is saved."
-            return
-        }
-        let item = CompetitionSubmission(boardID: Self.boardID(referenceID: attempt.referenceID,
-            versionID: attempt.versionID), participantID: attempt.participantID, nickname: trimmed, score: attempt.cosine)
-        do { try outbox?.enqueue(item); startDrain() }
-        catch { status = "This score could not be queued. Your local score is saved." }
+        let board = Self.boardID(referenceID: player, versionID: attempt.versionID)
+        do {
+            try outbox?.enqueue(CompetitionSubmission(boardID: board, participantID: attempt.participantID,
+                                                      nickname: trimmed, score: attempt.cosine))
+            startDrain()
+        } catch { status = "Your swing is saved, but its score could not be queued." }
     }
 
     func refresh(referenceID: String, versionID: String) async {
-        guard let credential else { return }
-        startDrain()
         let board = Self.boardID(referenceID: referenceID, versionID: versionID)
-        let epoch = membership, sequence = nextRequest(for: board)
+        let sequence = nextRequest(for: board)
         do {
-            let rows = try await boardRequest(board: board, item: nil, token: credential)
-            guard epoch == membership, !Task.isCancelled else { return }
-            apply(rows, for: board, sequence: sequence)
+            let rows = try await boardRequest(board: board, item: nil)
+            guard !Task.isCancelled, requests[board] == sequence else { return }
+            snapshots[board] = rows
             if outbox?.pending.isEmpty == true { status = nil }
         } catch {
-            guard epoch == membership, !Task.isCancelled else { return }
-            handleFailure(error, submitting: false)
+            guard !Task.isCancelled, requests[board] == sequence else { return }
+            status = (outbox?.pending.isEmpty == false) ? "Score saved. Waiting to sync." : "Couldn’t refresh the standings."
         }
     }
 
     private func startDrain() {
-        guard draining == nil, let credential, outbox?.pending.isEmpty == false else { return }
+        guard draining == nil, outbox?.pending.isEmpty == false else { return }
         retry?.cancel(); retry = nil
-        let epoch = membership
         draining = Task {
-            defer { if membership == epoch { draining = nil } }
-            while membership == epoch, !Task.isCancelled, let item = outbox?.pending.first {
+            defer { draining = nil }
+            while !Task.isCancelled, let item = outbox?.pending.first {
                 do {
-                    let rows = try await boardRequest(board: item.boardID, item: item, token: credential)
-                    guard membership == epoch, !Task.isCancelled else { return }
+                    let rows = try await boardRequest(board: item.boardID, item: item)
                     try outbox?.acknowledge(item)
-                    // Ignore a GET already in flight that might have read the board before this write.
                     _ = nextRequest(for: item.boardID)
                     snapshots[item.boardID] = rows
                     retrySeconds = 5
                     status = nil
                 } catch {
-                    guard membership == epoch, !Task.isCancelled else { return }
-                    handleFailure(error, submitting: true)
-                    if case CompetitionFailure.http(let code) = error, [400, 409, 422].contains(code) {
+                    if case CompetitionFailure.http(let code) = error, [400, 403, 404, 409, 422].contains(code) {
+                        status = error.localizedDescription
                         do { try outbox?.acknowledge(item) } catch { return }
                         continue
                     }
-                    if isJoined { scheduleRetry() }
+                    status = "Score saved. Waiting to sync."
+                    scheduleRetry()
                     return
                 }
             }
@@ -264,35 +223,12 @@ final class FavoriteMetCompetition: ObservableObject {
         return requests[board] ?? 0
     }
 
-    private func apply(_ rows: [CompetitionRow], for board: String, sequence: Int) {
-        if requests[board] == sequence || snapshots[board] == nil { snapshots[board] = rows }
-    }
-
-    private func stopMembership() {
-        membership = UUID()
-        draining?.cancel(); draining = nil
-        retry?.cancel(); retry = nil
-        credential = nil
-        isJoined = false
-        snapshots = [:]
-        requests = [:]
-    }
-
-    private func handleFailure(_ error: Error, submitting: Bool) {
-        if case CompetitionFailure.http(let code) = error {
-            if code == 401 || code == 403 { try? saveCode(nil); stopMembership() }
-            if [400, 401, 403, 409, 422].contains(code) { status = error.localizedDescription; return }
-        }
-        status = submitting || outbox?.pending.isEmpty == false
-            ? "Score queued. It will sync when the competition is reachable."
-            : "Couldn’t refresh the competition. Check your connection."
-    }
-
-    private func boardRequest(board: String, item: CompetitionSubmission?, token: String) async throws -> [CompetitionRow] {
-        guard let origin else { throw CompetitionFailure.message("Competition is unavailable in this build.") }
-        var url = origin.appendingPathComponent("v1/boards").appendingPathComponent(board)
+    private func boardRequest(board: String, item: CompetitionSubmission?) async throws -> [CompetitionRow] {
+        guard let origin else { throw CompetitionFailure.unavailable }
+        var url = origin.appendingPathComponent("v2/boards").appendingPathComponent(board)
         if let item { url = url.appendingPathComponent("players").appendingPathComponent(item.participantID.uuidString.lowercased()) }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        let token = try await bearer()
         request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         if let item {
             struct Score: Encodable { let nickname: String; let score: Double }
@@ -301,76 +237,22 @@ final class FavoriteMetCompetition: ObservableObject {
             request.httpBody = try JSONEncoder().encode(Score(nickname: item.nickname, score: item.score))
         }
         let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-            throw CompetitionFailure.http((response as? HTTPURLResponse)?.statusCode ?? -1)
+        guard let http = response as? HTTPURLResponse else { throw CompetitionFailure.unavailable }
+        guard http.statusCode == 200 else {
+            // An intermediary can also return 403/404. Only a rejection from the board API is final.
+            struct Rejection: Decodable { let error: String }
+            let reason = try? JSONDecoder().decode(Rejection.self, from: data).error
+            if let reason, ["invalid_score", "invalid_board", "unknown_target", "other_device", "board_full"].contains(reason) {
+                throw CompetitionFailure.http(http.statusCode)
+            }
+            throw CompetitionFailure.unavailable
         }
         struct Board: Decodable { let rows: [CompetitionRow] }
         let rows = try JSONDecoder().decode(Board.self, from: data).rows
         guard rows.allSatisfy({ (-1...1).contains($0.score) && $0.rank >= 1 }),
               Set(rows.map(\.participantID)).count == rows.count else {
-            throw CompetitionFailure.message("The shared leaderboard could not be read.")
+            throw CompetitionFailure.invalidStandings
         }
         return rows
     }
-
-    private var keychainQuery: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "MetsMocap") + ".competition",
-         kSecAttrAccount as String: origin?.absoluteString ?? ""]
-    }
-
-    private func readCode() -> String? {
-        guard origin != nil else { return nil }
-        var query = keychainQuery
-        query[kSecReturnData as String] = true
-        var value: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &value) == errSecSuccess,
-              let data = value as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    private func saveCode(_ code: String?) throws {
-        let result: OSStatus
-        if let code {
-            var values: [String: Any] = [kSecValueData as String: Data(code.utf8),
-                kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
-            let update = SecItemUpdate(keychainQuery as CFDictionary, values as CFDictionary)
-            if update == errSecItemNotFound {
-                values.merge(keychainQuery) { value, _ in value }
-                result = SecItemAdd(values as CFDictionary, nil)
-            } else { result = update }
-        } else {
-            let deletion = SecItemDelete(keychainQuery as CFDictionary)
-            result = deletion == errSecItemNotFound ? errSecSuccess : deletion
-        }
-        guard result == errSecSuccess else { throw CompetitionFailure.message("Couldn’t save competition access in the device keychain.") }
-    }
-
-    #if targetEnvironment(simulator)
-    private func importSimulatorCode() {
-        let folder = FileManager.default.temporaryDirectory
-        let file = folder.appendingPathComponent("MetsMocap-Competition.json")
-        guard FileManager.default.fileExists(atPath: file.path) else { return }
-        struct Pairing: Decodable { let origin: String; let code: String }
-        let result = folder.appendingPathComponent("MetsMocap-Competition-result.txt")
-        do {
-            defer { try? FileManager.default.removeItem(at: file) }
-            let input = try FileHandle(forReadingFrom: file)
-            defer { try? input.close() }
-            let data = try input.read(upToCount: 2049) ?? Data()
-            guard data.count <= 2048 else { throw CompetitionFailure.message("Invalid pairing file.") }
-            let pair = try JSONDecoder().decode(Pairing.self, from: data)
-            guard let origin, Self.originURL(pair.origin) == origin else {
-                throw CompetitionFailure.message("This code belongs to another competition.")
-            }
-            try "Verifying".write(to: result, atomically: true, encoding: .utf8)
-            Task {
-                do {
-                    try await join(code: pair.code)
-                    try "Joined".write(to: result, atomically: true, encoding: .utf8)
-                } catch { try? "Pairing failed".write(to: result, atomically: true, encoding: .utf8) }
-            }
-        } catch { try? "Pairing failed".write(to: result, atomically: true, encoding: .utf8) }
-    }
-    #endif
 }

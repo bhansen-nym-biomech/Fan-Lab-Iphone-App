@@ -1,7 +1,7 @@
 import XCTest
 
-final class FilmRoomReplayTests: XCTestCase {
-    func testLibraryShowsAutomaticBackupWhileAwaitingEnrollment() throws {
+final class CameraLibraryReplayTests: XCTestCase {
+    func testLibraryShowsAutomaticSyncWithoutAKey() throws {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: try XCTUnwrap(ProcessInfo.processInfo.environment["MATCH_TEST_APP_ID"]))
         app.launch()
@@ -11,12 +11,11 @@ final class FilmRoomReplayTests: XCTestCase {
         let settings = app.buttons["swingLibraryConfigureBackup"]
         try XCTSkipUnless(settings.waitForExistence(timeout: 5), "This build was generated without a backup bucket.")
         settings.tap()
-        let access = app.buttons["importCaptureGrant"]
-        XCTAssertTrue(access.waitForExistence(timeout: 8))
-        try XCTSkipUnless(access.label == "Import upload access file", "Use an unenrolled QA simulator for the default-settings check.")
-        XCTAssertTrue(app.staticTexts["cameraBackupSummary"].exists)
+        XCTAssertTrue(app.staticTexts["cameraBackupSummary"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["importCaptureGrant"].exists)
         XCTAssertFalse(app.switches["automaticCaptureBackup"].exists)
-        capture("Private backup settings before enrollment")
+        capture("Automatic capture sync")
+
     }
 
     func testMigratedSwingOpensIn3D() throws {
@@ -71,24 +70,16 @@ final class FilmRoomReplayTests: XCTestCase {
     func testFreshSwingPlaysVideoThenSoloThenComparison() throws {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: try XCTUnwrap(ProcessInfo.processInfo.environment["MATCH_TEST_APP_ID"]))
-        app.launchArguments = ["-swingMatchEnabled", "YES", "-swingMatchUsername", ""]
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["COMPETITION_TEST_WRITES"] == "YES",
+                          "This camera fixture also exercises the private cloud backup.")
+        app.launchArguments = ["-simulate-camera", "bruin", "-swingMatchEnabled", "YES", "-frames", "120"]
         app.launch()
-        let filmRoom = app.buttons["filmRoomModeButton"]
-        try XCTSkipUnless(filmRoom.waitForExistence(timeout: 10), "No Film Room in this build.")
-        filmRoom.tap()
-        let library = app.buttons["Choose a clip"]
-        try XCTSkipUnless(library.exists, "No bundled Film Room clips.")
-        library.tap()
-        let bruin = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Bruin")).firstMatch
-        try XCTSkipUnless(bruin.waitForExistence(timeout: 5), "Bruin clip is unavailable.")
-        bruin.tap()
-        app.buttons["runSampleSwing"].tap()
-
+        let start = app.buttons["startCameraCountdown"]
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        start.tap()
         let still = app.images["processingSwingStill"]
         XCTAssertTrue(still.waitForExistence(timeout: 30))
-        XCTAssertTrue(still.label.contains("Bruin"))
-        XCTAssertTrue(app.staticTexts["swingProcessingFrames"].exists)
-        XCTAssertFalse(app.buttons["captureQuickLHH"].exists)
+        XCTAssertTrue(app.staticTexts["swingProcessingFrames"].waitForExistence(timeout: 10))
         let video = app.staticTexts["introVideoStage"]
         XCTAssertTrue(video.waitForExistence(timeout: 360), "Expected the tracked video first.")
         capture("Fullscreen video and 2D overlay")
@@ -115,8 +106,9 @@ final class FilmRoomReplayTests: XCTestCase {
         let user = app.staticTexts["matchOverlayUsername"]
         let match = app.staticTexts["matchOverlayPlayerName"]
         XCTAssertLessThan(user.frame.midX, match.frame.midX)
-        XCTAssertEqual(user.label, "You")
-        XCTAssertEqual(match.label, "Mark Vientos")
+        XCTAssertFalse(user.label.isEmpty)
+        let matchedPlayer = match.label
+        XCTAssertFalse(matchedPlayer.isEmpty)
         XCTAssertEqual(toggle.label, "3D overlay")
         XCTAssertTrue(app.descendants(matching: .any)["matchHeaderLogo"].exists)
         XCTAssertTrue(complete.waitForExistence(timeout: 18))
@@ -127,8 +119,8 @@ final class FilmRoomReplayTests: XCTestCase {
         toggle.tap()
         XCTAssertTrue(waitForLabel("3D overlay", on: toggle))
         complete.tap()
-        XCTAssertTrue(app.buttons["Play Swing Match"].waitForExistence(timeout: 8))
-        XCTAssertTrue(filmRoom.isSelected)
+        XCTAssertTrue(start.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["cameraModeButton"].isSelected)
         XCTAssertFalse(toggle.exists)
 
         let swingLibrary = app.buttons["swingLibraryButton"]
@@ -137,12 +129,10 @@ final class FilmRoomReplayTests: XCTestCase {
         let allSwings = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "swingLibraryEntry-"))
         let saved = allSwings.firstMatch
         XCTAssertTrue(saved.waitForExistence(timeout: 8), "The processed swing should be first in the library.")
-        XCTAssertTrue(saved.label.contains("Bruin") && saved.label.contains("Film Room"))
+        XCTAssertTrue(saved.label.contains("Camera swing"))
         let savedID = saved.identifier
         let savedCount = allSwings.count
-        let backupID = savedID.replacingOccurrences(of: "swingLibraryEntry-", with: "swingLibraryBackup-")
-        XCTAssertFalse(app.buttons[backupID].exists, "Bundled Film Room clips should not offer staff backup.")
-        capture("Saved Bruin swing in the library")
+        capture("Captured swing in the library")
 
         app.terminate()
         app.launch()
@@ -161,7 +151,7 @@ final class FilmRoomReplayTests: XCTestCase {
         XCTAssertTrue(reveal.waitForExistence(timeout: 8))
         reveal.tap()
         XCTAssertTrue(match.waitForExistence(timeout: 8))
-        XCTAssertEqual(match.label, "Mark Vientos")
+        XCTAssertEqual(match.label, matchedPlayer)
         XCTAssertTrue(complete.waitForExistence(timeout: 30))
         complete.tap()
         XCTAssertTrue(swingLibrary.waitForExistence(timeout: 8))

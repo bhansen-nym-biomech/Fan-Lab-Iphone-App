@@ -3,11 +3,11 @@ import XCTest
 
 final class FavoriteMetCompetitionTests: XCTestCase {
     @MainActor
-    func testBoardIDSeparatesSourcesSidesAndAmbiguousStrings() {
-        let id = FavoriteMetCompetition.boardID(referenceID: "Lindor-L", versionID: "whole-v1")
-        XCTAssertEqual(id, FavoriteMetCompetition.boardID(referenceID: "Lindor-L", versionID: "whole-v1"))
-        XCTAssertNotEqual(id, FavoriteMetCompetition.boardID(referenceID: "Lindor-R", versionID: "whole-v1"))
-        XCTAssertNotEqual(id, FavoriteMetCompetition.boardID(referenceID: "Lindor-L", versionID: "whole-v1|film-room"))
+    func testCanonicalPlayerBoardMatchesServiceAllowlistAndSeparatesCatalogs() {
+        let id = FavoriteMetCompetition.boardID(referenceID: "lindor", versionID: "whole-v1")
+        XCTAssertEqual(id, "b0513e61a3d32cd69ec6e658cebbc47853a9a9e5fc75435d1d30c5ebe425c5ba")
+        XCTAssertNotEqual(id, FavoriteMetCompetition.boardID(referenceID: "soto", versionID: "whole-v1"))
+        XCTAssertNotEqual(id, FavoriteMetCompetition.boardID(referenceID: "lindor", versionID: "whole-v2"))
         XCTAssertNotEqual(FavoriteMetCompetition.boardID(referenceID: "c", versionID: "ab"),
                           FavoriteMetCompetition.boardID(referenceID: "bc", versionID: "a"))
     }

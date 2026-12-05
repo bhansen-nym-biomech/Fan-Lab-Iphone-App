@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import CoreImage
 
 // The standalone and UI-test targets compile the writer without the inference pipeline.
 struct BenchmarkFailure: LocalizedError {
@@ -8,7 +9,7 @@ struct BenchmarkFailure: LocalizedError {
     var errorDescription: String? { message }
 }
 
-private func checkMovie(from ticks: [Int]) async throws {
+private func checkMovie(from ticks: [Int], landscape: CaptureLandscape = .topLeft) async throws {
     let settings: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [:],
                                     kCVPixelBufferBytesPerRowAlignmentKey: 2048]
     var slot: CVPixelBuffer?
@@ -27,7 +28,7 @@ private func checkMovie(from ticks: [Int]) async throws {
     }
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("writer-test-\(UUID()).mov")
     defer { try? FileManager.default.removeItem(at: url) }
-    let writer = try LiveSwingMovieWriter(url: url, format: format)
+    let writer = try LiveSwingMovieWriter(url: url, format: format, landscape: landscape)
     let period = CMTime(value: 1, timescale: 60)
     func sourceTime(_ tick: Int) -> CMTime { CMTime(value: Int64(600 + tick), timescale: 60) }
     func luma(_ tick: Int) -> Int { 35 + (tick * 47) % 180 }
@@ -39,6 +40,14 @@ private func checkMovie(from ticks: [Int]) async throws {
         for plane in 0..<2 {
             let bytes = CVPixelBufferGetBytesPerRowOfPlane(slot, plane) * CVPixelBufferGetHeightOfPlane(slot, plane)
             memset(CVPixelBufferGetBaseAddressOfPlane(slot, plane)!, Int32(plane == 0 ? luma(tick) : chroma(tick)), bytes)
+        }
+        // The sensor sees the same bright corner at opposite ends when the phone flips.
+        let stride = CVPixelBufferGetBytesPerRowOfPlane(slot, 0)
+        let base = CVPixelBufferGetBaseAddressOfPlane(slot, 0)!
+        let markerX = landscape == .topLeft ? 20 : 260
+        let markerY = landscape == .topLeft ? 10 : 130
+        for row in markerY..<(markerY + 40) {
+            memset(base.advanced(by: row * stride + markerX), 225, 40)
         }
         CVPixelBufferUnlockBaseAddress(slot, [])
         var timing = CMSampleTimingInfo(duration: period, presentationTimeStamp: sourceTime(tick), decodeTimeStamp: .invalid)
@@ -67,6 +76,27 @@ private func checkMovie(from ticks: [Int]) async throws {
         throw BenchmarkFailure("Unexpected movie duration or missing video track")
     }
     let reader = try AVAssetReader(asset: movie)
+    let transform = try await track.load(.preferredTransform)
+    guard transform == landscape.movieTransform(CMVideoFormatDescriptionGetDimensions(format)) else {
+        throw BenchmarkFailure("Wrong landscape orientation in saved movie")
+    }
+    let generator = AVAssetImageGenerator(asset: movie)
+    generator.appliesPreferredTrackTransform = true
+    generator.requestedTimeToleranceBefore = .zero
+    generator.requestedTimeToleranceAfter = .zero
+    let frame = try await generator.image(at: .zero).image
+    let context = CIContext()
+    let picture = CIImage(cgImage: frame)
+    func brightness(_ x: Int, _ y: Int) -> Int {
+        var rgba = [UInt8](repeating: 0, count: 4)
+        context.render(picture, toBitmap: &rgba, rowBytes: 4,
+                       bounds: CGRect(x: x, y: y, width: 1, height: 1), format: .RGBA8,
+                       colorSpace: CGColorSpaceCreateDeviceRGB())
+        return rgba.prefix(3).map(Int.init).reduce(0, +)
+    }
+    guard brightness(40, 150) > brightness(280, 30) + 180 else {
+        throw BenchmarkFailure("The marker did not play back in the upper left")
+    }
     let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
         kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
     ])
@@ -98,13 +128,20 @@ private func checkMovie(from ticks: [Int]) async throws {
     static func main() async throws {
         try await checkMovie(from: Array(0..<120))
         try await checkMovie(from: (0...60).filter { $0 != 31 })
-        print("Passed 120-frame and 60-frame live movie pixel and timestamp checks.")
+        try await checkMovie(from: [0, 1, 2], landscape: .topRight)
+        print("Passed both landscape orientations, upright marker playback, pixel and timestamp checks.")
     }
 }
 #else
 import XCTest
 
 final class LiveSwingMovieWriterTests: XCTestCase {
+    func testRightLandscapeKeepsVideoUpright() async throws {
+        XCTAssertEqual(CaptureLandscape(gravityX: -0.95, gravityY: 0.08), .topLeft)
+        XCTAssertEqual(CaptureLandscape(gravityX: 0.95, gravityY: 0.08), .topRight)
+        XCTAssertNil(CaptureLandscape(gravityX: 0.08, gravityY: 0.95))
+        try await checkMovie(from: [0, 1, 2], landscape: .topRight)
+    }
     func testTwoSecondSwingPreservesRecycledCameraPixelsAndCadence() async throws {
         try await checkMovie(from: Array(0..<120))
     }

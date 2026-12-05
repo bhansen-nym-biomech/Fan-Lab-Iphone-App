@@ -8,8 +8,6 @@ struct SwingLibraryView: View {
     let message: String?
     let onOpen: (SwingLibrary.Entry) -> Void
     var backupStatus: (SwingLibrary.Entry) -> String? = { _ in nil }
-    var onBackUp: ((SwingLibrary.Entry) -> Void)? = nil
-    var canBackUp: (SwingLibrary.Entry) -> Bool = { _ in true }
     var onConfigureBackup: (() -> Void)? = nil
     var thumbnailURL: (SwingLibrary.Entry) -> URL? = { _ in nil }
 
@@ -24,7 +22,7 @@ struct SwingLibraryView: View {
                                                description: Text(message))
                     } else {
                         ContentUnavailableView("No saved swings yet", systemImage: "figure.baseball",
-                                               description: Text("Record a swing or process a Film Room clip to add it here."))
+                                               description: Text("Record a swing to see it here."))
                     }
                 } else {
                     List {
@@ -49,7 +47,7 @@ struct SwingLibraryView: View {
             .toolbar {
                 if let onConfigureBackup {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("Cloud backup", systemImage: "icloud", action: onConfigureBackup)
+                        Button("Sync status", systemImage: "icloud", action: onConfigureBackup)
                             .accessibilityIdentifier("swingLibraryConfigureBackup")
                     }
                 }
@@ -59,7 +57,7 @@ struct SwingLibraryView: View {
 
     private func replayButton(for entry: SwingLibrary.Entry) -> some View {
         let isCamera = entry.source == .camera
-        let source = isCamera ? "Camera" : "Film Room"
+        let source = isCamera ? "Camera" : "Saved clip"
         let side = entry.battingSide == "L" ? "Left-handed" : "Right-handed"
         let detail = entry.hasVideo ? "\(source) · \(side)" : "\(source) · \(side) · 3D replay only"
         let date = entry.capturedAt.formatted(date: .abbreviated, time: .standard)
@@ -92,21 +90,7 @@ struct SwingLibraryView: View {
     }
 
     @ViewBuilder private func backupControl(for entry: SwingLibrary.Entry) -> some View {
-        let status = backupStatus(entry)
-        if let onBackUp, canBackUp(entry) {
-            VStack(alignment: .trailing, spacing: 1) {
-                if let status {
-                    Text(status).font(.caption).foregroundStyle(.secondary)
-                }
-                Button { onBackUp(entry) } label: {
-                    Label(status == nil ? "Back up" : "Retry", systemImage: "icloud.and.arrow.up")
-                        .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(status == nil ? "Back up \(entry.title)" : "Retry backup for \(entry.title)")
-                .accessibilityIdentifier("swingLibraryBackup-\(entry.id.uuidString)")
-            }
-        } else if let status {
+        if let status = backupStatus(entry) {
             Text(status).font(.caption).foregroundStyle(.secondary)
         }
     }

@@ -167,7 +167,7 @@ extension FavoriteMetStandings {
     @discardableResult
     func record(swingID: UUID, participantID: UUID, referenceID: String,
                 versionID: String, match: MetsMatchResult, practice: Bool = false,
-                competition: Bool = false) throws -> ChallengeAttempt {
+                globalBoardPlayerID: String? = nil) throws -> ChallengeAttempt {
         guard versionID == match.versionID, let score = match.cosine(for: referenceID) else {
             throw BenchmarkFailure("This batting-side reference is unavailable for scoring.")
         }
@@ -175,6 +175,6 @@ extension FavoriteMetStandings {
         return try record(ChallengeAttempt(swingID: swingID, participantID: participantID,
                                            referenceID: referenceID, versionID: boardVersion, cosine: score,
                                            closestReferenceID: match.winner.id, closestCosine: match.cosine,
-                                           enteredCompetition: competition ? true : nil))
+                                           globalBoardPlayerID: globalBoardPlayerID))
     }
 }

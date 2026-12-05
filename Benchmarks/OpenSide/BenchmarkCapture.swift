@@ -29,6 +29,15 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
     private var count = 0, target = 120, dropped = 0
     private var firstPTS = 0.0, lastPTS = 0.0
     private let motion = CMMotionManager()
+    private var takeLandscape: CaptureLandscape?
+
+    private func currentLandscape() throws -> CaptureLandscape {
+        guard let reading = motion.deviceMotion, ProcessInfo.processInfo.systemUptime - reading.timestamp < 1,
+              let side = CaptureLandscape(gravityX: reading.gravity.x, gravityY: reading.gravity.y) else {
+            throw BenchmarkFailure("Hold the phone in landscape and try again.")
+        }
+        return side
+    }
     private let strictTiming: Bool = {
         let args = ProcessInfo.processInfo.arguments
         return zip(args, args.dropFirst()).contains { $0.0 == "-benchmark" && $0.1 == "camera" }
@@ -180,17 +189,18 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
                 guard let format = CMSampleBufferGetFormatDescription(sample), let url else {
                     throw BenchmarkFailure("Missing camera format")
                 }
-                liveWriter = try LiveSwingMovieWriter(url: url, format: format)
+                let landscape = try currentLandscape()
+                takeLandscape = landscape
+                liveWriter = try LiveSwingMovieWriter(url: url, format: format, landscape: landscape)
                 self.preparingWriter = nil
                 preparingWriter.resume()
                 return
             }
             guard continuation != nil, count < target else { return }
-            guard let orientation = motion.deviceMotion,
-                  ProcessInfo.processInfo.systemUptime-orientation.timestamp < 1,
-                  orientation.gravity.x < -0.65,
-                  abs(orientation.gravity.x) > abs(orientation.gravity.y)+0.12 else {
-                throw BenchmarkFailure("Hold landscape with the TOP of the phone to your LEFT throughout capture, then retry")
+            let landscape = try currentLandscape()
+            if strictTiming && count == 0 { takeLandscape = landscape }
+            guard landscape == takeLandscape else {
+                throw BenchmarkFailure("The phone rotated during capture. Hold it on one side for the full swing.")
             }
             let pts = CMSampleBufferGetPresentationTimeStamp(sample)
             guard pts.seconds.isFinite, let format = CMSampleBufferGetFormatDescription(sample), let url else {
@@ -237,6 +247,7 @@ final class BenchmarkCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
                     AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: Int(size.width), AVVideoHeightKey: Int(size.height),
                     AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 50_000_000,
                                                        AVVideoExpectedSourceFrameRateKey: 60]], sourceFormatHint: format)
+                input.transform = landscape.movieTransform(size)
                 input.expectsMediaDataInRealTime = true
                 guard writer.canAdd(input) else { throw BenchmarkFailure("Camera format is unavailable for recording") }
                 writer.add(input)

@@ -17,7 +17,7 @@ targets:
     platform: iOS
     sources:
       - ComparisonTests.swift
-      - FilmRoomReplayTests.swift
+      - CameraLibraryReplayTests.swift
       - RigidBatTrack.swift
       - RigidBatTrackTests.swift
       - LiveSwingMovieWriter.swift

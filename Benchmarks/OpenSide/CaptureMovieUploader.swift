@@ -1,199 +1,230 @@
+import CryptoKit
+import DeviceCheck
 import Foundation
 import Security
+import UIKit
 
 struct CaptureServiceBusy: LocalizedError {
-    var errorDescription: String? { "The upload service is temporarily unavailable." }
+    var errorDescription: String? { "Sync will retry when the service is available." }
 }
 
-/// A staff-issued GCS POST policy. Only the configured release bucket is accepted.
-struct CaptureUploadGrant: Decodable {
-    let version: Int
-    let bucket: String
-    let prefix: String
-    let expiresAt: String
-    let fields: [String: String]
+enum CaptureBroker {
+    static var origin: URL? {
+        guard let text = Bundle.main.object(forInfoDictionaryKey: "MetsMocapCaptureBroker") as? String,
+              let url = URL(string: text), url.user == nil, url.password == nil,
+              url.query == nil, url.fragment == nil else { return nil }
+        if url.scheme == "https" { return url }
+        #if targetEnvironment(simulator)
+        if url.scheme == "http", url.host == "127.0.0.1" { return url }
+        #endif
+        return nil
+    }
 
-    var expiration: Date? { ISO8601DateFormatter().date(from: expiresAt) }
-    var isCurrent: Bool { expiration.map { $0 > Date() } ?? false }
+    private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+    }
+    static let session = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
 
-    static func decode(_ data: Data, for bucket: String) throws -> Self {
-        guard data.count <= 32_768, let grant = try? JSONDecoder().decode(Self.self, from: data) else {
-            throw BenchmarkFailure("Choose the upload access file issued by Mets staff.")
-        }
-        let parts = grant.prefix.components(separatedBy: "/")
-        let required: Set<String> = ["Content-Type", "policy", "x-goog-algorithm", "x-goog-credential",
-                                     "x-goog-date", "x-goog-signature", "success_action_status"]
-        let supplied = Set(grant.fields.keys)
-        guard grant.version == 1, grant.bucket == bucket, grant.expiration != nil,
-              parts.count == 3, parts[0] == "captures", UUID(uuidString: parts[1]) != nil, parts[2].isEmpty,
-              required.isSubset(of: supplied), supplied.isSubset(of: required.union(["bucket"])),
-              grant.fields["bucket"].map({ $0 == bucket }) ?? true,
-              grant.fields["x-goog-algorithm"] == "GOOG4-RSA-SHA256",
-              grant.fields["Content-Type"] == "video/quicktime", grant.fields["success_action_status"] == "201",
-              grant.fields.values.allSatisfy({ !$0.isEmpty && !$0.contains("\r") && !$0.contains("\n") }) else {
-            throw BenchmarkFailure("This file doesn’t grant camera uploads for this MetsMocap build.")
-        }
-        return grant
+    static func post(origin: URL, path: String, body: [String: Any], bearer: String? = nil) async throws -> [String: Any] {
+        var request = URLRequest(url: origin.appendingPathComponent(path))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let bearer { request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization") }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await session.data(for: request)
+        guard let code = (response as? HTTPURLResponse)?.statusCode else { throw CaptureServiceBusy() }
+        if code == 409 { throw BenchmarkFailure("A different file already exists for this capture reference.") }
+        guard code == 200, let result = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { throw CaptureServiceBusy() }
+        return result
     }
 }
 
-/// A version 2 access file pairs the phone once. The broker sends short-lived POST policies.
-enum CaptureUploadAccess {
-    struct Enrollment: Decodable {
-        let version: Int
-        let bucket: String
-        let prefix: String
-        let token: String
+/// Install-scoped identity shared by capture sync and the global scoreboard.
+actor CaptureDeviceIdentity {
+    static let shared = CaptureDeviceIdentity()
+    private var preparing: Task<String, Error>?
+
+    func bearer() async throws -> String {
+        guard let origin = CaptureBroker.origin else { throw CaptureServiceBusy() }
+        if let saved = try read(origin) { return saved }
+        if let preparing { return try await preparing.value }
+        let action = Task<String, Error> { try await self.enroll(origin) }
+        preparing = action
+        defer { preparing = nil }
+        return try await action.value
     }
 
-    case signed(CaptureUploadGrant)
-    case paired(Enrollment)
-
-    var prefix: String {
-        switch self {
-        case .signed(let grant): return grant.prefix
-        case .paired(let device): return device.prefix
-        }
-    }
-    var valid: Bool {
-        if case .signed(let grant) = self { return grant.isCurrent }
-        return true
-    }
-
-    static func decode(_ data: Data, for bucket: String, broker: URL?) throws -> Self {
-        guard data.count <= 32_768 else { throw BenchmarkFailure("The upload access file is too large.") }
-        if let device = try? JSONDecoder().decode(Enrollment.self, from: data), device.version == 2 {
-            let parts = device.prefix.components(separatedBy: "/")
-            guard broker != nil, device.bucket == bucket, parts.count == 3, parts[0] == "captures",
-                  UUID(uuidString: parts[1]) != nil, parts[2].isEmpty,
-                  device.token.range(of: "^[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil else {
-                throw BenchmarkFailure("This pairing file is for a different MetsMocap build.")
-            }
-            return .paired(device)
-        }
-        return .signed(try CaptureUploadGrant.decode(data, for: bucket))
-    }
-
-    func policy(broker: URL?) async throws -> CaptureUploadGrant {
-        switch self {
-        case .signed(let grant): return grant
-        case .paired(let device):
-            guard let broker else { throw BenchmarkFailure("Pairing is unavailable in this build.") }
-            var request = URLRequest(url: broker.appendingPathComponent("v1/upload-grant"))
-            request.httpMethod = "POST"
-            request.setValue("Bearer " + device.token, forHTTPHeaderField: "Authorization")
-            let session = CaptureMovieUploader.directSession()
-            defer { session.finishTasksAndInvalidate() }
-            let (data, response) = try await session.data(for: request)
-            guard let status = (response as? HTTPURLResponse)?.statusCode else { throw BenchmarkFailure("Couldn’t verify upload access.") }
-            if status == 401 { throw BenchmarkFailure("This iPhone’s upload access has been revoked. Ask Mets staff for a new pairing file.") }
-            if status == 429 || (500...599).contains(status) { throw CaptureServiceBusy() }
-            guard status == 200 else { throw BenchmarkFailure("Upload access is unavailable (HTTP \(status)). Try again later.") }
-            let grant = try CaptureUploadGrant.decode(data, for: device.bucket)
-            guard grant.prefix == device.prefix, grant.isCurrent else { throw BenchmarkFailure("The upload destination could not be verified.") }
-            return grant
-        }
-    }
-
-    private static var keychainItem: [String: Any] {
+    private func item(_ origin: URL) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "MetsMocap") + ".camera-uploads",
-         kSecAttrAccount as String: "upload-policy"]
+         kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "MetsMocap") + ".device-v2",
+         kSecAttrAccount as String: origin.absoluteString]
     }
 
-    static func stored(for bucket: String, broker: URL?) -> Self? {
-        var query = keychainItem
+    private func read(_ origin: URL) throws -> String? {
+        var query = item(origin)
         query[kSecReturnData as String] = true
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
-        return try? decode(data, for: bucket, broker: broker)
+        var value: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &value)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = value as? Data, let token = String(data: data, encoding: .utf8)
+        else { throw CaptureServiceBusy() }
+        return token
     }
 
-    static func importFile(_ url: URL, for bucket: String, broker: URL?) throws -> Self {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let file = try FileHandle(forReadingFrom: url)
-        defer { try? file.close() }
-        let data = try file.read(upToCount: 32_769) ?? Data()
-        let grant = try decode(data, for: bucket, broker: broker)
-        guard grant.valid else { throw BenchmarkFailure("This upload access has expired. Ask Mets staff for a new file.") }
-        var values: [String: Any] = [kSecValueData as String: data,
-                                     kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
-        let update = SecItemUpdate(keychainItem as CFDictionary, values as CFDictionary)
-        if update == errSecItemNotFound {
-            values.merge(keychainItem) { _, existing in existing }
-            guard SecItemAdd(values as CFDictionary, nil) == errSecSuccess else {
-                throw BenchmarkFailure("Couldn’t save upload access in the iPhone keychain.")
+    private func store(_ token: String, origin: URL) throws {
+        var query = item(origin)
+        query[kSecValueData as String] = Data(token.utf8)
+        query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        guard SecItemAdd(query as CFDictionary, nil) == errSecSuccess else { throw CaptureServiceBusy() }
+    }
+
+    private func enroll(_ origin: URL) async throws -> String {
+        #if targetEnvironment(simulator)
+        let seed = FileManager.default.temporaryDirectory.appendingPathComponent("MetsMocap-Simulator.json")
+        guard let raw = try? Data(contentsOf: seed), let record = try? JSONDecoder().decode([String: String].self, from: raw),
+              record["origin"] == origin.absoluteString, let token = record["token"], token.count == 43
+        else { throw CaptureServiceBusy() }
+        _ = try await CaptureBroker.post(origin: origin, path: "v2/device/check", body: [:], bearer: token)
+        try store(token, origin: origin)
+        try? FileManager.default.removeItem(at: seed)
+        return token
+        #else
+        let service = DCAppAttestService.shared
+        guard service.isSupported else { throw CaptureServiceBusy() }
+        // Preserve a completed attestation over delivery interruptions, so retries don't consume Apple key quota.
+        let staging = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("AppAttestPending.json")
+        if let data = try? Data(contentsOf: staging), let saved = try? JSONDecoder().decode([String:String].self, from: data),
+           saved["origin"] == origin.absoluteString, let token = saved["token"] {
+            if (try? await CaptureBroker.post(origin: origin, path: "v2/device/check", body: [:], bearer: token)) != nil {
+                try store(token, origin: origin); try? FileManager.default.removeItem(at: staging); return token
             }
-        } else if update != errSecSuccess {
-            throw BenchmarkFailure("Couldn’t update upload access in the iPhone keychain.")
+            if let challenge = saved["challenge"], let expiry = Double(challenge.components(separatedBy: ".")[0]),
+               expiry > Date().timeIntervalSince1970, let key = saved["keyID"], let proof = saved["attestation"] {
+                try await exchange(origin: origin, token: token, challenge: challenge, key: key, proof: proof)
+                try store(token, origin: origin); try? FileManager.default.removeItem(at: staging); return token
+            }
         }
-        return grant
+        let challengeInfo = try await CaptureBroker.post(origin: origin, path: "v2/device/challenge", body: [:])
+        guard let challenge = challengeInfo["challenge"] as? String else { throw CaptureServiceBusy() }
+        var buffer = [UInt8](repeating: 0, count: 32)
+        guard SecRandomCopyBytes(kSecRandomDefault, buffer.count, &buffer) == errSecSuccess else { throw CaptureServiceBusy() }
+        let token = Data(buffer).base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        let key = try await service.generateKey()
+        let clientHash = Data(SHA256.hash(data: Data((challenge + "\n" + digest(token)).utf8)))
+        let proof = try await service.attestKey(key, clientDataHash: clientHash).base64EncodedString()
+        let pending = ["origin": origin.absoluteString, "token": token, "keyID": key, "challenge": challenge, "attestation": proof]
+        try JSONEncoder().encode(pending).write(to: staging, options: [.atomic, .completeFileProtection])
+        var protected = staging; var values = URLResourceValues(); values.isExcludedFromBackup = true
+        try protected.setResourceValues(values)
+        try await exchange(origin: origin, token: token, challenge: challenge, key: key, proof: proof)
+        try store(token, origin: origin)
+        try? FileManager.default.removeItem(at: staging)
+        return token
+        #endif
+    }
+
+    private func digest(_ token: String) -> String {
+        SHA256.hash(data: Data(token.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+    private func exchange(origin: URL, token: String, challenge: String, key: String, proof: String) async throws {
+        _ = try await CaptureBroker.post(origin: origin, path: "v2/device/enroll",
+            body: ["challenge": challenge, "keyID": key, "attestation": proof, "tokenHash": digest(token)])
+    }
+}
+
+/// Reattach when iOS wakes the physical app to report a background GCS upload.
+final class CaptureBackgroundDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        guard identifier == CaptureBackgroundTransfer.identifier else { completionHandler(); return }
+        CaptureBackgroundTransfer.shared.receiveBackgroundEvents(completionHandler)
+    }
+}
+
+private final class CaptureBackgroundTransfer: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    static let shared = CaptureBackgroundTransfer()
+    static let identifier = (Bundle.main.bundleIdentifier ?? "MetsMocap") + ".capture-sync-v2"
+    // Serialize delegate delivery, session construction and waiter installation.
+    private let state = DispatchQueue(label: "MetsMocap.background-transfers")
+    private var waiters: [Int: CheckedContinuation<Void, Error>] = [:]
+    private var eventsComplete: (() -> Void)?
+    private lazy var session: URLSession = {
+        let config = URLSessionConfiguration.background(withIdentifier: Self.identifier)
+        config.sessionSendsLaunchEvents = true
+        config.isDiscretionary = false
+        config.waitsForConnectivity = true
+        return URLSession(configuration: config, delegate: self, delegateQueue: nil)
+    }()
+    func receiveBackgroundEvents(_ done: @escaping () -> Void) {
+        state.async { self.eventsComplete = done; _ = self.session }
+    }
+    func upload(request: URLRequest, file: URL, identity: String) async throws {
+        try await withCheckedThrowingContinuation { (waiter: CheckedContinuation<Void, Error>) in
+            state.async {
+                self.session.getAllTasks { tasks in
+                    self.state.async {
+                        // Restored requests continue in the iOS daemon. Next broker call can verify the saved object.
+                        if tasks.contains(where: { $0.taskDescription == identity && $0.state == .running }) {
+                            waiter.resume(throwing: CaptureServiceBusy()); return
+                        }
+                        let task = self.session.uploadTask(with: request, fromFile: file)
+                        task.taskDescription = identity
+                        self.waiters[task.taskIdentifier] = waiter
+                        task.resume()
+                    }
+                }
+            }
+        }
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        let ok = (task.response as? HTTPURLResponse).map { [200, 201].contains($0.statusCode) } == true
+        state.async {
+            guard let waiter = self.waiters.removeValue(forKey: task.taskIdentifier) else { return }
+            if let error { waiter.resume(throwing: error) }
+            else if ok { waiter.resume() }
+            else { waiter.resume(throwing: CaptureServiceBusy()) }
+        }
+    }
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        state.async {
+            let done = self.eventsComplete; self.eventsComplete = nil
+            DispatchQueue.main.async { done?() }
+        }
     }
 }
 
 enum CaptureMovieUploader {
-    /// Stage a streaming multipart body off the main thread. Google requires the movie to be the last part.
-    private static func makeBody(movie: URL, id: UUID, grant: CaptureUploadGrant, boundary: String, to url: URL) throws {
-        let size = try movie.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        guard size > 0, size <= 64 * 1024 * 1024 else { throw BenchmarkFailure("This clip exceeds the upload size limit or is empty.") }
-        guard FileManager.default.createFile(atPath: url.path, contents: nil,
-                                             attributes: [.protectionKey: FileProtectionType.complete]) else {
-            throw BenchmarkFailure("Couldn’t prepare the camera clip for upload.")
-        }
-        let input = try FileHandle(forReadingFrom: movie)
+    static func upload(file: URL, name: String, id: UUID, origin: URL) async throws {
+        let bearer = try await CaptureDeviceIdentity.shared.bearer()
+        let input = try FileHandle(forReadingFrom: file)
         defer { try? input.close() }
-        let output = try FileHandle(forWritingTo: url)
-        defer { try? output.close() }
-        func write(_ text: String) throws { try output.write(contentsOf: Data(text.utf8)) }
-        var fields = grant.fields
-        let filename = id.uuidString.lowercased() + ".mov"
-        fields["key"] = grant.prefix + filename
-        for name in fields.keys.sorted() {
-            try write("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(fields[name]!)\r\n")
-        }
-        try write("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(filename)\"\r\nContent-Type: video/quicktime\r\n\r\n")
+        var digest = Insecure.MD5(), count = 0
         while let chunk = try input.read(upToCount: 256 * 1024), !chunk.isEmpty {
-            try Task.checkCancellation()
-            try output.write(contentsOf: chunk)
+            try Task.checkCancellation(); digest.update(data: chunk); count += chunk.count
         }
-        try write("\r\n--\(boundary)--\r\n")
-    }
-
-    private final class DirectUpload: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            completionHandler(nil)
+        let response = try await CaptureBroker.post(origin: origin, path: "v2/captures/upload",
+            body: ["captureID": id.uuidString.lowercased(), "artifact": name,
+                   "byteCount": count, "md5": Data(digest.finalize()).base64EncodedString()], bearer: bearer)
+        if response["saved"] as? Bool == true { return }
+        guard let text = response["session"] as? String, let url = URL(string: text),
+              url.scheme == "https", url.host == "storage.googleapis.com", url.user == nil, url.password == nil
+        else { throw CaptureServiceBusy() }
+        var request = URLRequest(url: url)
+        request.httpMethod = "PUT"
+        request.setValue(name == "original.mov" ? "video/quicktime" : "application/json", forHTTPHeaderField: "Content-Type")
+        #if targetEnvironment(simulator)
+        let (_, reply) = try await CaptureBroker.session.upload(for: request, fromFile: file)
+        guard let status = (reply as? HTTPURLResponse)?.statusCode, [200,201].contains(status) else {
+            // Including 412: next preflight verifies the existing object's hash and size.
+            throw CaptureServiceBusy()
         }
-    }
-
-    static func directSession() -> URLSession {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 60
-        configuration.timeoutIntervalForResource = 180
-        return URLSession(configuration: configuration, delegate: DirectUpload(), delegateQueue: nil)
-    }
-
-    static func upload(movie: URL, id: UUID, grant: CaptureUploadGrant) async throws {
-        guard grant.isCurrent else { throw BenchmarkFailure("Upload access has expired. Import a renewed access file.") }
-        let boundary = "MetsMocap-" + UUID().uuidString
-        let body = FileManager.default.temporaryDirectory.appendingPathComponent(boundary + ".multipart")
-        defer { try? FileManager.default.removeItem(at: body) }
-        try makeBody(movie: movie, id: id, grant: grant, boundary: boundary, to: body)
-        let endpoint = URL(string: "https://storage.googleapis.com")!.appendingPathComponent(grant.bucket, isDirectory: true)
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "POST"
-        request.setValue("multipart/form-data; boundary=" + boundary, forHTTPHeaderField: "Content-Type")
-        let session = directSession()
-        defer { session.finishTasksAndInvalidate() }
-        let (_, response) = try await session.upload(for: request, fromFile: body)
-        guard let status = (response as? HTTPURLResponse)?.statusCode else { throw BenchmarkFailure("Google didn’t confirm the upload.") }
-        switch status {
-        case 201: return
-        case 429, 500...599: throw CaptureServiceBusy()
-        case 403, 409, 412: throw BenchmarkFailure("Google couldn’t confirm a new copy. Ask Mets staff to check the clip or renew upload access.")
-        default: throw BenchmarkFailure("Google didn’t confirm the upload (HTTP \(status)).")
-        }
+        #else
+        try await CaptureBackgroundTransfer.shared.upload(request: request, file: file,
+                                                          identity: id.uuidString + "/" + name)
+        #endif
     }
 }
-

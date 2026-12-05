@@ -39,6 +39,8 @@ struct ChallengeAttempt: Codable, Equatable {
     let closestCosine: Double
     // Older attempts and on-phone rounds have no competition entry.
     var enteredCompetition: Bool? = nil
+    // A v2 leaderboard combines both batting sides for one Met. Earlier results have no global entry.
+    var globalBoardPlayerID: String? = nil
 
     var percent: Int { Int((100 * cosine).rounded()) }
 

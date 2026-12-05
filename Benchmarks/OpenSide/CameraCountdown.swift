@@ -92,7 +92,7 @@ struct CameraCaptureOverlay: View {
                             .accessibilityIdentifier("cancelCameraCountdown")
                         Spacer()
                         if cue == .getReady {
-                            Text("Top of phone to your left")
+                            Text("Keep the phone in landscape")
                                 .font(.subheadline.weight(.semibold))
                                 .padding(9).background(.black.opacity(0.7), in: Capsule())
                         }

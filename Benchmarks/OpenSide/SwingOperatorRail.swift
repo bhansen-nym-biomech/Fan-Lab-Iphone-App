@@ -10,7 +10,6 @@ struct SwingOperatorRail: View {
         ZStack(alignment: .trailing) {
             VStack(spacing: 2) {
                 destination(.camera, "Capture", "camera.fill", "cameraModeButton")
-                destination(.filmRoom, "Film Room", "film.stack", "filmRoomModeButton")
                 destination(.library, "Library", "rectangle.stack.fill", "swingLibraryButton")
                 if hasLeaderboards {
                     destination(.leaderboards, "Leaderboards", "trophy.fill", "favoriteMetBoardsButton")

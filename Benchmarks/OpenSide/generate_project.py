@@ -178,7 +178,8 @@ def array(values: list[str]) -> str:
 def write_project(output: Path, sources: list[Path], resources: list[Path], models: list[Path],
                   testflight: bool, build_number: int, bundle_id: str, bat_batch_size: int = 1,
                   capture_bucket: str | None = None, capture_broker: str | None = None,
-                  competition_origin: str | None = None) -> None:
+                  competition_origin: str | None = None, simulator_preview: bool = False,
+                  attest_environment: str | None = None) -> None:
     objects: dict[str, str] = {}
 
     def uid(key: str) -> str:
@@ -227,6 +228,14 @@ def write_project(output: Path, sources: list[Path], resources: list[Path], mode
         "CLANG_ENABLE_MODULES": "YES", "CLANG_ENABLE_OBJC_ARC": "YES",
         "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/Frameworks",
     }
+    if simulator_preview:
+        settings["SDKROOT"] = "iphonesimulator"
+        settings["SUPPORTED_PLATFORMS"] = "iphonesimulator"
+    if attest_environment:
+        (output / "Device.entitlements").write_bytes(plistlib.dumps({
+            "com.apple.developer.devicecheck.appattest-environment": attest_environment,
+        }))
+        settings['"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]"'] = "Device.entitlements"
     if testflight:
         settings["ASSETCATALOG_COMPILER_APPICON_NAME"] = "AppIcon"
     if bat_batch_size == 4:
@@ -272,7 +281,7 @@ def write_project(output: Path, sources: list[Path], resources: list[Path], mode
         "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "$(MARKETING_VERSION)",
         "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)", "LSRequiresIPhoneOS": True,
         "NSCameraUsageDescription": "Record benchmark frames to measure on-device swing reconstruction.",
-        "NSMotionUsageDescription": "Verify the benchmark camera stays in its supported upright landscape orientation.",
+        "NSMotionUsageDescription": "Keep your recorded swing upright in either landscape orientation.",
         "UILaunchScreen": {}, "UIFileSharingEnabled": not testflight, "LSSupportsOpeningDocumentsInPlace": not testflight,
         "UISupportedInterfaceOrientations": ["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
         "UIApplicationSceneManifest": {"UIApplicationSupportsMultipleScenes": False},
@@ -282,7 +291,7 @@ def write_project(output: Path, sources: list[Path], resources: list[Path], mode
         info["ITSAppUsesNonExemptEncryption"] = False
     if capture_bucket:
         info["MetsMocapCaptureBucket"] = capture_bucket
-        info["NSCameraUsageDescription"] = "Record swings for on-device replay. Original camera videos are automatically backed up to private Mets staff storage."
+        info["NSCameraUsageDescription"] = "Record swings for replay. Camera video, tracking and match results sync automatically to private Mets staff storage."
     if capture_broker:
         info["MetsMocapCaptureBroker"] = capture_broker
     if competition_origin:
@@ -319,8 +328,10 @@ def main() -> None:
     parser.add_argument("--bundle-id", help="Explicit App ID for the Apple team (TestFlight defaults to com.nymets.metsmocap)")
     parser.add_argument("--build-number", type=int, help="Positive CFBundleVersion (default 10 for local builds, 11 for the beta)")
     parser.add_argument("--capture-bucket", help="Private Cloud Storage bucket for optional camera uploads")
-    parser.add_argument("--capture-broker", help="Pinned HTTPS origin for staff-issued device enrollments")
-    parser.add_argument("--competition-origin", help="Pinned Cloud Run HTTPS origin for the optional shared leaderboard")
+    parser.add_argument("--capture-broker", help="Capture-sync service address")
+    parser.add_argument("--competition-origin", help="Global favorite-Met leaderboard service address")
+    parser.add_argument("--simulator-preview", action="store_true", help="Generate a simulator-only project that can use loopback preview services")
+    parser.add_argument("--app-attest-environment", choices=("development", "production"), help="Apple App Attest entitlement for signed device builds")
     parser.add_argument("--redshift-cpu-only", action="store_true",
                         help="Use CPU for the 3D model on phones where the dynamic Metal graph aborts")
     body_precision = parser.add_mutually_exclusive_group()
@@ -339,10 +350,15 @@ def main() -> None:
         parser.error("--build-number must be positive")
     if args.capture_bucket and not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", args.capture_bucket):
         parser.error("--capture-bucket must be a bucket name containing lowercase letters, numbers or hyphens")
-    if args.capture_broker and (not args.capture_bucket or not re.fullmatch(r"https://[a-z0-9][a-z0-9.-]*\.run\.app", args.capture_broker)):
-        parser.error("--capture-broker requires --capture-bucket and an HTTPS Cloud Run service origin")
-    if args.competition_origin and not re.fullmatch(r"https://[a-z0-9][a-z0-9.-]*\.run\.app", args.competition_origin):
-        parser.error("--competition-origin must be an HTTPS Cloud Run service origin")
+    def service_origin(value: str) -> bool:
+        if re.fullmatch(r"https://[a-z0-9][a-z0-9.-]*\.run\.app", value):
+            return True
+        return args.simulator_preview and bool(re.fullmatch(r"http://127\.0\.0\.1:[1-9][0-9]{0,4}", value))
+
+    if args.capture_broker and (not args.capture_bucket or not service_origin(args.capture_broker)):
+        parser.error("--capture-broker requires --capture-bucket and a valid service address")
+    if args.competition_origin and not service_origin(args.competition_origin):
+        parser.error("--competition-origin requires a valid service address")
     if args.testflight and args.video:
         parser.error("--testflight excludes the standalone --video benchmark input")
     if args.app_icon and not args.testflight:
@@ -458,13 +474,20 @@ def main() -> None:
                 shutil.copytree(source, target, dirs_exist_ok=True)
             else:
                 shutil.copyfile(source, target)
-                if relative == "PrivacyInfo.xcprivacy" and args.competition_origin:
+                if relative == "PrivacyInfo.xcprivacy" and (args.competition_origin or args.capture_broker):
                     privacy = plistlib.loads(target.read_bytes())
-                    for category in ("NSPrivacyCollectedDataTypeUserID", "NSPrivacyCollectedDataTypeGameplayContent"):
+                    categories = ["NSPrivacyCollectedDataTypeUserID", "NSPrivacyCollectedDataTypeGameplayContent"]
+                    purposes = ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
+                    if args.capture_broker:
+                        categories.append("NSPrivacyCollectedDataTypeFitness")
+                        purposes.append("NSPrivacyCollectedDataTypePurposeAnalytics")
+                        for entry in privacy["NSPrivacyCollectedDataTypes"]:
+                            entry["NSPrivacyCollectedDataTypePurposes"] = purposes
+                    for category in categories:
                         privacy["NSPrivacyCollectedDataTypes"].append({
                             "NSPrivacyCollectedDataType": category, "NSPrivacyCollectedDataTypeLinked": True,
                             "NSPrivacyCollectedDataTypeTracking": False,
-                            "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"],
+                            "NSPrivacyCollectedDataTypePurposes": purposes,
                         })
                     target.write_bytes(plistlib.dumps(privacy))
             resources.append(target)
@@ -581,7 +604,8 @@ def main() -> None:
     config_path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n")
     resources.append(config_path)
     write_project(output, sources, resources, models, args.testflight, build_number, bundle_id, args.bat_batch_size,
-                  args.capture_bucket, args.capture_broker, args.competition_origin)
+                  args.capture_bucket, args.capture_broker, args.competition_origin,
+                  args.simulator_preview, args.app_attest_environment)
     print(f"Verified {len(entries)} package files; manifest SHA256 {manifest_hash}")
     print(output / (NAME + ".xcodeproj"))
 

@@ -1,5 +1,19 @@
 import AVFoundation
 
+enum CaptureLandscape: Equatable {
+    case topLeft, topRight
+
+    init?(gravityX: Double, gravityY: Double) {
+        guard abs(gravityX) > 0.65, abs(gravityX) > abs(gravityY) + 0.12 else { return nil }
+        self = gravityX < 0 ? .topLeft : .topRight
+    }
+
+    func movieTransform(_ size: CMVideoDimensions) -> CGAffineTransform {
+        self == .topLeft ? .identity :
+            CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: CGFloat(size.width), ty: CGFloat(size.height))
+    }
+}
+
 /// The camera queue supplies frames in timestamp order. Encoder startup and backpressure
 /// run on a separate queue. Only copied pixels, never the camera's surfaces, wait there.
 final class LiveSwingMovieWriter: @unchecked Sendable {
@@ -18,7 +32,7 @@ final class LiveSwingMovieWriter: @unchecked Sendable {
     private var finishing = false
     private var delivered = false
 
-    init(url: URL, format: CMFormatDescription) throws {
+    init(url: URL, format: CMFormatDescription, landscape: CaptureLandscape = .topLeft) throws {
         self.url = url
         let size = CMVideoFormatDescriptionGetDimensions(format)
         let pixelFormat = CMFormatDescriptionGetMediaSubType(format)
@@ -46,6 +60,7 @@ final class LiveSwingMovieWriter: @unchecked Sendable {
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: Int(size.width), AVVideoHeightKey: Int(size.height),
             AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 16_000_000, AVVideoExpectedSourceFrameRateKey: 60]
         ])
+        input.transform = landscape.movieTransform(size)
         input.expectsMediaDataInRealTime = true
         adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: attributes)
         guard writer.canAdd(input) else { throw BenchmarkFailure("Cannot configure the live movie encoder") }
