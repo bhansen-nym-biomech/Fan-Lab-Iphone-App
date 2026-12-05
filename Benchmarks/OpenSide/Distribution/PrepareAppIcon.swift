@@ -8,8 +8,16 @@ func renderIcon(source: URL, output: URL) throws {
     guard let input = CGImageSourceCreateWithURL(source as CFURL, nil),
           CGImageSourceGetType(input) == UTType.png.identifier as CFString,
           CGImageSourceGetCount(input) == 1,
-          let artwork = CGImageSourceCreateImageAtIndex(input, 0, nil),
-          let space = CGColorSpace(name: CGColorSpace.sRGB),
+          let artwork = CGImageSourceCreateImageAtIndex(input, 0, nil) else {
+        throw CocoaError(.fileReadCorruptFile)
+    }
+    // A finished opaque Apple icon already includes its background and safe margins.
+    if artwork.width == 1024, artwork.height == 1024,
+       [.none, .noneSkipFirst, .noneSkipLast].contains(artwork.alphaInfo) {
+        try Data(contentsOf: source).write(to: output, options: .atomic)
+        return
+    }
+    guard let space = CGColorSpace(name: CGColorSpace.sRGB),
           let canvas = CGContext(data: nil, width: 1024, height: 1024, bitsPerComponent: 8,
                                  bytesPerRow: 0, space: space,
                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {

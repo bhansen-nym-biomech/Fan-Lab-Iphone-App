@@ -500,6 +500,8 @@ def main() -> None:
                             str(HERE / "Distribution/PrepareAppIcon.swift"), str(icon),
                             str(output / "Resources/Beta.xcassets/AppIcon.appiconset/MetsMocap.png")],
                            check=True)
+        else:
+            icon_source_hash = sha256(output / "Resources/Beta.xcassets/AppIcon.appiconset/MetsMocap.png")
         # Keep the originating pack digest, but exclude private validation filenames
         # from the readable receipt and the camera report embedded in the archive.
         package_files = {k: v for k, v in entries.items() if k in metadata + adapters

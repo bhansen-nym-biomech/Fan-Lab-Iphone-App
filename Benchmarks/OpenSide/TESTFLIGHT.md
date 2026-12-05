@@ -19,14 +19,19 @@ Apple accepted the initial 1.0 build with the iOS 26.5 SDK and issued advisory
 iOS 27 SDK or newer. The app’s minimum supported iOS version is a separate
 deployment setting.
 
-Use the private AppleHitting handoff, replay rigs, matching library and Film Room catalog for the tester group. From the Fan Lab repository root, set `APPLE_HITTING`, `REPLAY_RIGS`, `MATCH_LIBRARY` and `FILM_ROOM` to their directories. The Film Room directory contains `Samples.json` and the 12 MP4s it lists. Set `APPLE_TEAM_ID` to the program team’s identifier and `BUILD_NUMBER` to an unused positive build number for version 1.0. Set `APP_ICON` and `REPLAY_STUDIO` to the release artwork PNGs.
+Set `APPLE_HITTING`, `REPLAY_RIGS` and `MATCH_LIBRARY` to the release asset directories and `REPLAY_STUDIO` to the backdrop PNG. Set `APPLE_TEAM_ID` to the Sterling Mets LP team ID and `BUILD_NUMBER` to the next unused build number for version 1.0. The generator uses the tracked, full-bleed **City Lightbox** icon in `Assets/Beta.xcassets/AppIcon.appiconset/MetsMocap.png` by default.
+
+Set `CAPTURE_BUCKET` to `mets-d-cc036-metsmocap-captures`. Set `CAPTURE_ORIGIN` and `COMPETITION_ORIGIN` to HTTPS origins serving the v2 capture and global leaderboard APIs. The current preview origins are `https://metsmocap-sync-preview-164611673133.us-east4.run.app` and `https://metsmocap-global-preview-164611673133.us-east4.run.app`, respectively. They require Cloud Run IAM credentials. Before distributing a build, provide an HTTPS gateway reachable from the phone that forwards App Attest requests to the private services. If the gateway origins change, regenerate the project with the new URLs. [Capture service](CaptureStorage/Sync/README.md) · [Global standings](CompetitionStorage/README.md)
+
+Enable App Attest for the explicit MetsMocap App ID and use a signing profile that includes the production App Attest entitlement.
 
 ```sh
 python3 Benchmarks/OpenSide/generate_project.py \
   --testflight --build-number "$BUILD_NUMBER" \
   --package-root "$APPLE_HITTING" --rigs "$REPLAY_RIGS" \
-  --match-library "$MATCH_LIBRARY" --redshift-cpu-only \
-  --samples "$FILM_ROOM" --app-icon "$APP_ICON" --studio-image "$REPLAY_STUDIO"
+  --match-library "$MATCH_LIBRARY" --redshift-cpu-only --studio-image "$REPLAY_STUDIO" \
+  --capture-bucket "$CAPTURE_BUCKET" --capture-broker "$CAPTURE_ORIGIN" \
+  --competition-origin "$COMPETITION_ORIGIN" --app-attest-environment production
 
 xcodebuild -project build-openside-testflight/FanLabOpenSideBenchmark.xcodeproj \
   -scheme FanLabOpenSideBenchmark -configuration Release \
@@ -34,16 +39,11 @@ xcodebuild -project build-openside-testflight/FanLabOpenSideBenchmark.xcodeproj 
   -archivePath "build-openside-testflight/MetsMocap-1.0-${BUILD_NUMBER}.xcarchive" archive
 
 python3 Benchmarks/OpenSide/verify_beta_archive.py \
-  "build-openside-testflight/MetsMocap-1.0-${BUILD_NUMBER}.xcarchive" --require-match --require-samples
+  "build-openside-testflight/MetsMocap-1.0-${BUILD_NUMBER}.xcarchive" \
+  --require-match --require-capture-backup --require-competition "$COMPETITION_ORIGIN"
 ```
 
-The generator verifies the model and rig manifests and checks that the roster embeddings use the reconstruction checkpoint. Supply `--studio-image /path/to/approved.png` for a custom backdrop. Pass `--app-icon /path/to/approved.png` to use the project artwork. Xcode receives a 1024-pixel opaque composite with its shape and proportions preserved. Private artwork stays in the ignored build directory. Version 1.0 starts at build 11 by default. If the Apple team registers a different explicit identifier, pass the same `--bundle-id` to the generator and archive checker.
-
-To enable staff backup, add `--capture-bucket "$CAPTURE_BUCKET"` to the generator using the private capture bucket. A build with device enrollment also takes `--capture-broker "$CAPTURE_BROKER"` for the deployed HTTPS origin. Supply tester access files separately through a private channel. Access files never belong in the app bundle.
-
-For shared leaderboards, pass `--competition-origin "$COMPETITION_ORIGIN"` to the generator and `--require-competition "$COMPETITION_ORIGIN"` to the archive checker. Only the HTTPS service address ships in the app. Give participants the room code privately.
-
-This build includes the hitter detector, RTMPose-L, bat detector and Redshift checkpoint 28,720. The full matching build includes the private roster averages, portraits, rig meshes and Mets graphics. The beta opens on Camera. Film Room reads the bundled catalog and runs the selected clip through the on-device reconstruction and Swing Match models. The archive checker verifies the catalog and every clip checksum and rejects unrelated footage and field validation files. Permission prompts cover camera capture and landscape orientation. Library saves camera recordings and processed swings on-device. In builds configured for staff backup, new camera recordings queue automatically and upload after the phone is paired. Files sharing is off in the beta.
+The generator verifies the model and rig manifests and checks that the roster embeddings use the reconstruction checkpoint. The beta packages the hitter detector, RTMPose-L, bat detector, Redshift checkpoint 28,720, roster averages, portraits and replay rigs. It opens on Capture and has Library and Leaderboards tabs. Capture footage queues for private backup even if processing fails. Successful solves also queue their tracking, 3D motion, embedding and match results.
 
 The archive includes the handoff's Ultralytics AGPL-3.0 notice for the two R2 detectors, the MMPose Apache-2.0 text and the RTMPose checkpoint notice. The upstream weight archive supplied no separate weight license. Confirm with the Mets model and content owners which invited audience can receive these weights, player imagery, roster averages and meshes. [Model rights and licensing](https://www.ultralytics.com/license)
 
@@ -57,12 +57,10 @@ The archive includes the handoff's Ultralytics AGPL-3.0 notice for the two R2 de
 
 ### What to Test
 
-On Capture, tap **Who’s up?** to add or switch players and set their batting side. In **Leaderboards**, pick a Met and open **Competition** to join a room. On two phones, play the same Met and batting-side board in **Practice** or **Live** and check that both nicknames and scores appear.
+Use a physical iPhone running iOS 18 or later. On Capture, tap **Who’s up?** to add or switch players and set their batting side. In **Leaderboards**, choose a Met, tap **Study 3D Swing** to explore the replay, then **Try to Match** to enter the global challenge. Switch hitters share a single player leaderboard across both batting sides.
 
-To try a sample, open **Film Room → Choose a clip**. Select **Bruin**, turn on **Swing Match** and tap **Run sample swing**. Watch the progress bars advance through the match reveal and previews. Check that the final comparison shows you on the left and the matched hitter on the right. Tap **3D overlay** on the divider, then **Side by side** in the lower left. Try **Back** to revisit a stage. After one full pass of the final side-by-side view, tap **Complete** to return to your results.
+Film from the hitter’s open side with feet and bat in view. Turn on **Swing Match**, start the countdown and swing once on **SWING!**. Check that the camera preview and saved recording stay upright in both landscape orientations. On a phone with a rear torch, check for two flashes at recording start and one at stop. Tap **Complete** after the final comparison to return to Capture.
 
-Use an iPhone running iOS 18 or later. Open MetsMocap in landscape with the top of the phone on your left. Have someone film from the hitter's open side with their feet and bat fully in view. Set the batting side and turn on **Swing Match**. Start the countdown and swing once on cue. After the final side-by-side comparison, tap **Complete**. Live Capture should reopen with **Start countdown** ready for the next take.
-
-After a swing finishes, close and reopen the app and tap **Library**. Open the processed swing to see its tracked video and 3D replay. On a paired iPhone, check that the camera clip shows **Backed up** after Google confirms receipt. Initial device pairing is available in **Library → Cloud backup**.
+Before inviting testers, verify App Attest enrollment and a real upload through the gateway on a physical phone. In **Library**, check the capture’s sync status, then confirm receipt of the source video and successful solve artifacts in the private bucket. Complete an eligible challenge and verify the score appears for that Met on a second device.
 
 Check the hitter and bat in 3D, the matched Met, the match percentage and the timing of the overlaid swings. Drag to rotate, pinch to zoom, and tap the overlay for playback controls. Turn Swing Match off for a second take to test the regular replay. When reporting a problem, include the iPhone model, iOS version, build number and which step failed. TestFlight feedback can include a screenshot if you choose to send one.
