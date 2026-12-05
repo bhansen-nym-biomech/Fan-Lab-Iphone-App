@@ -29,7 +29,7 @@ def verify_samples(app: Path, manifest_hash: str | None, required: bool) -> set[
 
 
 def check_archive(archive: Path, bundle_id: str, require_match: bool, require_samples: bool = False,
-                  require_capture_backup: bool = False) -> str:
+                  require_capture_backup: bool = False, competition_origin: str | None = None) -> str:
     apps = list((archive / "Products/Applications").glob("*.app"))
     if len(apps) != 1:
         raise ValueError("Expected one iOS app in Products/Applications")
@@ -59,6 +59,18 @@ def check_archive(archive: Path, bundle_id: str, require_match: bool, require_sa
                     if "NSPrivacyCollectedDataTypePurposeAppFunctionality" in item["NSPrivacyCollectedDataTypePurposes"]}
         if not {"NSPrivacyCollectedDataTypePhotosorVideos", "NSPrivacyCollectedDataTypeDeviceID"} <= declared:
             raise ValueError("Camera backup privacy disclosures are missing")
+    configured_origin = info.get("MetsMocapCompetitionOrigin")
+    if competition_origin and configured_origin != competition_origin:
+        raise ValueError("Unexpected competition service origin")
+    if configured_origin:
+        if not configured_origin.startswith("https://"):
+            raise ValueError("The competition service requires HTTPS")
+        disclosed = {item["NSPrivacyCollectedDataType"] for item in privacy["NSPrivacyCollectedDataTypes"]
+                     if item.get("NSPrivacyCollectedDataTypeLinked") is True
+                     and item.get("NSPrivacyCollectedDataTypeTracking") is False
+                     and "NSPrivacyCollectedDataTypePurposeAppFunctionality" in item["NSPrivacyCollectedDataTypePurposes"]}
+        if not {"NSPrivacyCollectedDataTypeUserID", "NSPrivacyCollectedDataTypeGameplayContent"} <= disclosed:
+            raise ValueError("Competition privacy disclosures are missing")
     for name in ("R2Hitter.mlmodelc", "RTMPoseL.mlmodelc", "R2Bat.mlmodelc", "RedshiftSwingPhone.mlmodelc",
                  "scaler.json", "schema.json", "Assets.car", "R2-Ultralytics-AGPL-3.0.txt",
                  "MMPose-APACHE-2.0.txt", "RTMPose.md"):
@@ -66,10 +78,14 @@ def check_archive(archive: Path, bundle_id: str, require_match: bool, require_sa
             raise ValueError(f"Missing app resource: {name}")
     sample_paths = verify_samples(app, config["sampleManifestSHA256"], require_samples)
     for path in app.rglob("*"):
+        if path.name == "MetsMocap-Competition.json":
+            raise ValueError("A competition pairing file is bundled")
         if path in sample_paths:
             continue
         if path.suffix.lower() == ".json" and path.stat().st_size <= 32768:
             obj = json.loads(path.read_text())
+            if isinstance(obj, dict) and {"origin", "code"} <= obj.keys():
+                raise ValueError(f"A competition credential is bundled: {path.relative_to(app)}")
             if isinstance(obj, dict) and {"bucket", "prefix"} <= obj.keys() and ("fields" in obj or "token" in obj):
                 raise ValueError(f"A tester upload credential is bundled: {path.relative_to(app)}")
         if (path.name in {"FilmRoomSamples", "field", "Samples.json"} or (app / "FilmRoomSamples") in path.parents
@@ -98,9 +114,11 @@ if __name__ == "__main__":
     parser.add_argument("--require-match", action="store_true")
     parser.add_argument("--require-samples", action="store_true", help="Require a verified Film Room library in the archive")
     parser.add_argument("--require-capture-backup", action="store_true", help="Require paired staff camera backup")
+    parser.add_argument("--require-competition", metavar="HTTPS_ORIGIN", help="Verify the configured competition service and privacy disclosures")
     args = parser.parse_args()
     try:
-        print(check_archive(args.archive, args.bundle_id, args.require_match, args.require_samples, args.require_capture_backup))
+        print(check_archive(args.archive, args.bundle_id, args.require_match, args.require_samples,
+                            args.require_capture_backup, args.require_competition))
     except (OSError, ValueError, KeyError, plistlib.InvalidFileException) as error:
         print(f"Archive check failed: {error}", file=sys.stderr)
         sys.exit(1)

@@ -4,20 +4,31 @@ import UIKit
 struct FavoriteMetBoard: View {
     let library: MetsMatchLibrary
     @ObservedObject var store: FavoriteMetStandings
+    @ObservedObject var competition: FavoriteMetCompetition
     let initialReferenceID: String?
-    let onChallenge: (MetsMatchPlayer, Bool) -> Void
+    let onChallenge: (MetsMatchPlayer, Bool, Bool) -> Void
 
     @State private var selectedID: String?
     @State private var studying = false
     @State private var showingPractice: Bool
+    @State private var showingCompetition: Bool
+    @State private var joinPrompt = false
+    @State private var joinCode = ""
+    @State private var joinError: String?
+    @State private var joining = false
+    @State private var confirmingLeave = false
+    @Environment(\.scenePhase) private var scenePhase
 
-    init(library: MetsMatchLibrary, store: FavoriteMetStandings, initialReferenceID: String? = nil,
-         practice: Bool = false, onChallenge: @escaping (MetsMatchPlayer, Bool) -> Void) {
+    init(library: MetsMatchLibrary, store: FavoriteMetStandings, competition: FavoriteMetCompetition,
+         initialReferenceID: String? = nil, practice: Bool = false, shared: Bool = false,
+         onChallenge: @escaping (MetsMatchPlayer, Bool, Bool) -> Void) {
         self.library = library
         self.store = store
+        self.competition = competition
         self.initialReferenceID = initialReferenceID
         self.onChallenge = onChallenge
         _showingPractice = State(initialValue: practice)
+        _showingCompetition = State(initialValue: shared && competition.isConfigured)
     }
 
     private var roster: [MetsMatchPlayer] {
@@ -37,7 +48,7 @@ struct FavoriteMetBoard: View {
             if let player = selected {
                 if studying {
                     FavoriteMetStudy(player: player, onBack: { studying = false },
-                                     onChallenge: { onChallenge(player, showingPractice) })
+                                     onChallenge: { startRound(player) })
                         .id(player.id)
                 } else {
                     GeometryReader { geometry in
@@ -56,6 +67,23 @@ struct FavoriteMetBoard: View {
         .foregroundStyle(.white)
         .background(Color(red: 0.045, green: 0.077, blue: 0.12))
         .preferredColorScheme(.dark)
+        .alert("Join competition", isPresented: $joinPrompt) {
+            SecureField("Room code", text: $joinCode)
+                .autocorrectionDisabled().textInputAutocapitalization(.never)
+                .accessibilityIdentifier("competitionCode")
+            Button("Cancel", role: .cancel) { joinCode = "" }
+            Button("Join") { join() }
+                .disabled(joinCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("competitionJoinConfirm")
+        } message: {
+            Text("Everyone in this room can see your nickname and best match for each player.")
+        }
+        .alert("Leave competition on this phone?", isPresented: $confirmingLeave) {
+            Button("Cancel", role: .cancel) {}
+            Button("Leave", role: .destructive) { competition.leave() }
+        } message: {
+            Text("Unsent scores stay on this phone. Scores already posted stay on the competition board.")
+        }
     }
 
     private func playerList(selected: MetsMatchPlayer) -> some View {
@@ -99,7 +127,14 @@ struct FavoriteMetBoard: View {
     private func playerBoard(_ player: MetsMatchPlayer) -> some View {
         let sides = library.players.filter { $0.playerID == player.playerID }.sorted { $0.side < $1.side }
         let versionID = library.boardVersion(practice: showingPractice)
-        let rows = store.board(referenceID: player.id, versionID: versionID)
+        let boardRows = showingCompetition
+            ? competition.rows(for: player.id, versionID: versionID).map {
+                BoardRow(id: $0.participantID, rank: $0.rank, nickname: $0.nickname, percent: $0.percent)
+            }
+            : store.board(referenceID: player.id, versionID: versionID).map {
+                BoardRow(id: $0.participant.id, rank: $0.rank, nickname: $0.participant.name, percent: $0.best.percent)
+            }
+        let pollBoard = showingCompetition && competition.isJoined && scenePhase == .active
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 14) {
                 FavoriteMetPortrait(player: player, size: 65)
@@ -139,10 +174,18 @@ struct FavoriteMetBoard: View {
                     Label("Study swing", systemImage: "view.3d")
                 }
                 .buttonStyle(.bordered).accessibilityIdentifier("challengeStudy")
-                Button { onChallenge(player, showingPractice) } label: {
+                Button { startRound(player) } label: {
                     Label("Try to match", systemImage: "figure.baseball")
                 }
                 .buttonStyle(.borderedProminent).tint(.blue).accessibilityIdentifier("challengeStart")
+                Spacer(minLength: 0)
+                if competition.isConfigured {
+                    Picker("Score destination", selection: $showingCompetition) {
+                        Text("On this phone").tag(false)
+                        Text("Competition").tag(true)
+                    }.pickerStyle(.segmented).frame(maxWidth: 205)
+                        .accessibilityIdentifier("competitionBoardScope")
+                }
             }
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 16).padding(.vertical, 8)
@@ -153,58 +196,136 @@ struct FavoriteMetBoard: View {
                     Text("Practice").tag(true)
                 }.pickerStyle(.segmented).frame(maxWidth: 150)
                     .accessibilityIdentifier("challengeBoardType")
+                if showingCompetition && competition.isJoined {
+                    Button {
+                        Task { await competition.refresh(referenceID: player.id, versionID: versionID) }
+                    } label: { Image(systemName: "arrow.clockwise").frame(width: 38, height: 38) }
+                    .accessibilityLabel("Refresh competition")
+                    .accessibilityValue(competition.hasSnapshot(referenceID: player.id, versionID: versionID)
+                                        ? "Standings available" : "Waiting for standings")
+                    .accessibilityIdentifier("competitionRefresh")
+                    Menu {
+                        Button("Leave competition", role: .destructive) { confirmingLeave = true }
+                    } label: { Image(systemName: "ellipsis.circle").frame(width: 34, height: 38) }
+                        .accessibilityLabel("Competition options").accessibilityIdentifier("competitionMenu")
+                }
                 Spacer(minLength: 0)
                 ChallengeParticipantPicker(store: store)
             }
             .padding(.horizontal, 16)
             Divider().overlay(.white.opacity(0.14)).padding(.horizontal, 16)
-            if let failure = store.storageError {
+            if showingCompetition && !competition.isJoined {
+                VStack(alignment: .leading, spacing: 6) {
+                    Button(joining ? "Joining…" : "Join competition") { openJoinPrompt() }
+                        .disabled(joining).buttonStyle(.bordered).accessibilityIdentifier("competitionJoin")
+                    Text(joinError ?? competition.status ?? "Use the room code to compete across phones.")
+                        .font(.caption).foregroundStyle(joinError == nil ? Color.secondary : Color.orange)
+                }.padding(.horizontal, 16).padding(.vertical, 8)
+                Spacer(minLength: 0)
+            } else if let failure = store.storageError, !showingCompetition {
                 Label(failure, systemImage: "exclamationmark.triangle")
                     .font(.subheadline).foregroundStyle(.orange)
                     .padding(.horizontal, 16).padding(.vertical, 12)
                 Spacer(minLength: 0)
-            } else if rows.isEmpty {
-                Text(showingPractice ? "No practice scores on this phone. Try a Film Room swing." :
-                     "No live scores on this phone. Take the first swing.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                    .accessibilityIdentifier("challengeBoardEmpty")
-                Spacer(minLength: 0)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(rows) { row in
-                            HStack(spacing: 9) {
-                                Text("#\(row.rank)").font(.callout.monospacedDigit().bold())
-                                    .foregroundStyle(row.rank == 1 ? Color.orange : Color.secondary)
-                                    .frame(minWidth: 32, alignment: .leading)
-                                Text(row.participant.name).font(.callout.weight(.medium)).lineLimit(1)
-                                Spacer()
-                                Text("\(row.best.percent)%").font(.callout.monospacedDigit().bold())
+                if showingCompetition, let status = competition.status {
+                    Text(status).font(.caption).foregroundStyle(.secondary)
+                        .padding(.horizontal, 16).padding(.top, 5)
+                        .accessibilityIdentifier("competitionStatus")
+                }
+                if boardRows.isEmpty {
+                    if !showingCompetition || competition.hasSnapshot(referenceID: player.id, versionID: versionID) {
+                        Text(showingCompetition ? "No scores yet. Take the first swing." :
+                             (showingPractice ? "No practice scores on this phone. Try a Film Room swing." :
+                              "No live scores on this phone. Take the first swing."))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                            .padding(.horizontal, 16).padding(.vertical, 12)
+                            .accessibilityIdentifier("challengeBoardEmpty")
+                    } else if competition.status == nil {
+                        ProgressView("Loading standings").font(.subheadline).padding(12)
+                    }
+                    Spacer(minLength: 0)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(boardRows) { row in
+                                HStack(spacing: 9) {
+                                    Text("#\(row.rank)").font(.callout.monospacedDigit().bold())
+                                        .foregroundStyle(row.rank == 1 ? Color.orange : Color.secondary)
+                                        .frame(minWidth: 32, alignment: .leading)
+                                    Text(row.nickname).font(.callout.weight(.medium)).lineLimit(1)
+                                    Spacer()
+                                    Text("\(row.percent)%").font(.callout.monospacedDigit().bold())
+                                }
+                                .padding(.vertical, 8)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("Rank \(row.rank), \(row.nickname), \(row.percent) percent match")
+                                .accessibilityIdentifier((showingCompetition ? "competitionStanding-" : "challengeStanding-") + row.id.uuidString)
+                                Divider().overlay(.white.opacity(0.08))
                             }
-                            .padding(.vertical, 8)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Rank \(row.rank), \(row.participant.name), \(row.best.percent) percent match")
-                            .accessibilityIdentifier("challengeStanding-\(row.participant.id)")
-                            Divider().overlay(.white.opacity(0.08))
-                        }
-                    }.padding(.horizontal, 16)
+                        }.padding(.horizontal, 16)
+                    }
                 }
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
+            .task(id: pollBoard ? "\(player.id)|\(versionID)" : nil) {
+                guard pollBoard else { return }
+                while !Task.isCancelled {
+                    await competition.refresh(referenceID: player.id, versionID: versionID)
+                    do { try await Task.sleep(for: .seconds(15)) } catch { return }
+                }
+            }
+    }
+
+    private struct BoardRow: Identifiable {
+        let id: UUID
+        let rank: Int
+        let nickname: String
+        let percent: Int
+    }
+
+    private func startRound(_ player: MetsMatchPlayer) {
+        if showingCompetition && !competition.isJoined {
+            studying = false
+            openJoinPrompt()
+            return
+        }
+        onChallenge(player, showingPractice, showingCompetition)
+    }
+
+    private func openJoinPrompt() {
+        joinError = nil
+        joinCode = ""
+        joinPrompt = true
+    }
+
+    private func join() {
+        let code = joinCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        joinCode = ""
+        joining = true
+        Task {
+            defer { joining = false }
+            do { try await competition.join(code: code) }
+            catch { joinError = error.localizedDescription }
+        }
     }
 }
 
 struct ChallengeParticipantPicker: View {
     @ObservedObject var store: FavoriteMetStandings
-    @State private var adding = false
+    var onSelection: () -> Void = {}
+    @State private var editing = false
+    @State private var existing: ChallengeParticipant?
     @State private var draft = ""
+    @State private var hand: HitterHandedness?
     @State private var failure: String?
+    @State private var formError: String?
+    @FocusState private var editingName: Bool
 
     var body: some View {
         Menu {
             ForEach(store.participants) { participant in
-                Button { select(participant.name) } label: {
+                Button { select(participant) } label: {
                     if participant.id == store.currentParticipant?.id {
                         Label(participant.name, systemImage: "checkmark")
                     } else {
@@ -212,10 +333,12 @@ struct ChallengeParticipantPicker: View {
                     }
                 }
             }
-            Button {
-                draft = ""
-                adding = true
-            } label: {
+            if let current = store.currentParticipant {
+                Button { edit(current) } label: {
+                    Label("Set batting side", systemImage: "figure.baseball")
+                }.accessibilityIdentifier("challengeEditParticipant")
+            }
+            Button { edit(nil) } label: {
                 Label("Add player", systemImage: "person.badge.plus")
             }.accessibilityIdentifier("challengeNewParticipant")
         } label: {
@@ -229,12 +352,45 @@ struct ChallengeParticipantPicker: View {
         }
         .accessibilityLabel("Who’s up? \(store.currentParticipant?.name ?? "Choose player")")
         .accessibilityIdentifier("challengeParticipantPicker")
-        .alert("Add a player", isPresented: $adding) {
-            TextField("Nickname", text: $draft).textInputAutocapitalization(.words)
-                .accessibilityIdentifier("challengeNickname")
-            Button("Cancel", role: .cancel) {}
-            Button("Use nickname") { select(draft) }
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .sheet(isPresented: $editing) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Button("Cancel") { editing = false }
+                        Spacer()
+                        Text(existing == nil ? "Add player" : "Batting side").font(.headline)
+                        Spacer()
+                        Button("Save", action: save).buttonStyle(.borderedProminent)
+                            .disabled(hand == nil || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            .accessibilityIdentifier("challengeSavePlayer")
+                    }
+                    HStack(spacing: 14) {
+                        if let existing {
+                            Text(existing.name).font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            TextField("Nickname", text: $draft).textFieldStyle(.roundedBorder)
+                                .textInputAutocapitalization(.words).autocorrectionDisabled()
+                                .submitLabel(.done).focused($editingName)
+                                .onSubmit { editingName = false }
+                                .accessibilityIdentifier("challengeNickname")
+                        }
+                        HStack(spacing: 4) {
+                            ForEach(HitterHandedness.allCases, id: \.self) { side in
+                                Button { hand = side; editingName = false } label: {
+                                    Text(side.title).frame(minWidth: 55, minHeight: 40)
+                                        .background(hand == side ? Color.blue : .white.opacity(0.12), in: Capsule())
+                                }
+                                .buttonStyle(.plain).accessibilityAddTraits(hand == side ? .isSelected : [])
+                                .accessibilityIdentifier("challengeHand-" + side.rawValue)
+                            }
+                        }.accessibilityElement(children: .contain).accessibilityLabel("Batting side")
+                    }
+                    if let formError { Text(formError).foregroundStyle(.orange).font(.caption) }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+            }.scrollDismissesKeyboard(.interactively)
+            .presentationDetents([.medium, .large])
+            .preferredColorScheme(.dark)
         }
         .alert("Couldn't select player", isPresented: Binding(get: { failure != nil },
                                                               set: { if !$0 { failure = nil } })) {
@@ -242,9 +398,32 @@ struct ChallengeParticipantPicker: View {
         } message: { Text(failure ?? "") }
     }
 
-    private func select(_ name: String) {
-        do { _ = try store.select(name: name) }
+    private func select(_ person: ChallengeParticipant) {
+        guard person.handedness != nil else { edit(person); return }
+        do { _ = try store.select(name: person.name); onSelection() }
         catch { failure = error.localizedDescription }
+    }
+
+    private func edit(_ person: ChallengeParticipant?) {
+        existing = person
+        draft = person?.name ?? ""
+        hand = person?.handedness
+        formError = nil
+        editing = true
+    }
+
+    private func save() {
+        guard let hand else { return }
+        let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if existing == nil, store.participants.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            formError = "That nickname is already on this phone. Choose the player from the list."
+            return
+        }
+        do {
+            _ = try store.select(name: name, handedness: hand)
+            editing = false
+            onSelection()
+        } catch { formError = error.localizedDescription }
     }
 }
 

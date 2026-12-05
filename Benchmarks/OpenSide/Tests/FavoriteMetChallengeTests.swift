@@ -37,9 +37,9 @@ final class FavoriteMetChallengeTests: XCTestCase {
         let url = fixture()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let store = FavoriteMetStandings(fileURL: url)
-        let one = try store.select(name: " Casey ")
-        let two = try store.select(name: "Drew")
-        let three = try store.select(name: "Alex")
+        let one = try store.select(name: " Casey ", handedness: .left)
+        let two = try store.select(name: "Drew", handedness: .right)
+        let three = try store.select(name: "Alex", handedness: .switchHitter)
         let firstSwing = try store.record(attempt(one, score: 0.9134))
         try store.record(firstSwing)
         try store.record(attempt(two, score: 0.9134))
@@ -66,6 +66,32 @@ final class FavoriteMetChallengeTests: XCTestCase {
         XCTAssertThrowsError(try reopened.record(attempt(two, score: 0.91, swingID: firstSwing.swingID)))
         XCTAssertThrowsError(try reopened.record(attempt(one, score: Double.nan)))
         XCTAssertThrowsError(try reopened.select(name: "  "))
+    }
+
+    @MainActor
+    func testOldProfileKeepsScoresAndSwitchSidePersistsByPlayer() async throws {
+        let url = fixture(), id = UUID()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let legacy: [String: Any] = ["schemaVersion": 1, "participants": [["id": id.uuidString, "name": "Casey"]],
+                                     "currentID": id.uuidString, "attempts": []]
+        try JSONSerialization.data(withJSONObject: legacy).write(to: url)
+        let store = FavoriteMetStandings(fileURL: url)
+        let old = try XCTUnwrap(store.currentParticipant)
+        XCTAssertNil(old.handedness)
+        let recorded = try store.record(attempt(old, score: 0.91))
+        XCTAssertThrowsError(try store.select(name: "New player"))
+        let edited = try store.select(name: "Casey", handedness: .left)
+        XCTAssertEqual(edited.id, id)
+        XCTAssertEqual(edited.cameraSide(fallback: "R"), "L")
+        let switcher = try store.select(name: "Taylor", handedness: .switchHitter)
+        try store.rememberSwitchSide("L")
+        XCTAssertEqual(try store.select(name: "Jay", handedness: .right).cameraSide(fallback: "L"), "R")
+        let selected = try store.select(name: switcher.name)
+        XCTAssertEqual(selected.cameraSide(fallback: "R"), "L")
+        let reopened = FavoriteMetStandings(fileURL: url)
+        XCTAssertEqual(reopened.currentParticipant, selected)
+        XCTAssertEqual(reopened.attempt(for: recorded.swingID), recorded)
     }
 
     @MainActor

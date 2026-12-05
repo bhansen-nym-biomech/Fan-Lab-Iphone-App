@@ -90,6 +90,7 @@ struct BenchmarkCompletion {
     let source: String
     let battingSide: String
     var videoReplay: SwingVideoReplay? = nil
+    var capturedNickname: String?
 }
 
 /// Called on one background serial worker. Profiled builds wrap the same model operations.

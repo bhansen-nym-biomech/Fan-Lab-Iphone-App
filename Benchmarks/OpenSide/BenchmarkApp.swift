@@ -44,6 +44,7 @@ private struct ChallengeTurn {
     let target: MetsMatchPlayer
     let participant: ChallengeParticipant
     let practice: Bool
+    let competition: Bool
 }
 
 struct ScoredMetChallenge {
@@ -111,9 +112,11 @@ final class BenchmarkModel: ObservableObject {
     @Published private(set) var archiveRelease: String?
     let cloudBackup = CaptureCloudBackup()
     let standings = FavoriteMetStandings()
+    let competition = FavoriteMetCompetition()
     @Published private(set) var metCatalog: MetsMatchLibrary?
     @Published private(set) var catalogError: String?
     @Published private(set) var challengeTarget: MetsMatchPlayer?
+    @Published private(set) var competitionRound = false
     @Published private(set) var scoredChallenge: ScoredMetChallenge?
     @Published private(set) var challengeRetakeReason: String?
     private var challengeTurn: ChallengeTurn?
@@ -125,6 +128,10 @@ final class BenchmarkModel: ObservableObject {
     var lastBoardPractice: Bool {
         get { UserDefaults.standard.bool(forKey: "favoriteMetPracticeBoard") }
         set { UserDefaults.standard.set(newValue, forKey: "favoriteMetPracticeBoard") }
+    }
+    var lastBoardCompetition: Bool {
+        get { UserDefaults.standard.bool(forKey: "favoriteMetCompetitionBoard") }
+        set { UserDefaults.standard.set(newValue, forKey: "favoriteMetCompetitionBoard") }
     }
     var canMatchCurrentSwing: Bool {
         matchingAvailable && (archiveRelease == nil || archiveRelease == configuration?.packageRelease)
@@ -161,6 +168,7 @@ final class BenchmarkModel: ObservableObject {
             fixturesAvailable = configuration?.fixtureDirectory != nil
             let side = UserDefaults.standard.string(forKey: "swingCaptureSide")
             cameraSide = side.flatMap { ["L", "R"].contains($0) ? $0 : nil } ?? configuration?.battingSide ?? "R"
+            applyCameraProfile()
             let frames = UserDefaults.standard.integer(forKey: "swingCaptureFrames")
             if [60, 120].contains(frames) { frameCount = frames }
             samples = try FilmRoomSample.load()
@@ -174,6 +182,7 @@ final class BenchmarkModel: ObservableObject {
             }
         }
         cloudBackup.resume()
+        competition.resume()
         func argument(_ key: String) -> String? {
             let args = ProcessInfo.processInfo.arguments
             guard let i = args.firstIndex(of: key), i+1 < args.count else { return nil }; return args[i+1]
@@ -225,10 +234,10 @@ final class BenchmarkModel: ObservableObject {
         finishedSwing = nil
         inputMode = next
         challengeTurn = nil
-        if next == .leaderboards || next == .library { challengeTarget = nil }
+        if next == .leaderboards || next == .library { endChallenge() }
         preview?.pause()
         playing = false; completion = nil; report = ""; status = ""; progress = nil
-        if next == .camera { preparePreview() }
+        if next == .camera { applyCameraProfile(); preparePreview() }
         else { stopPreview() }
         if next == .leaderboards { loadMetCatalog() }
     }
@@ -245,17 +254,24 @@ final class BenchmarkModel: ObservableObject {
         }
     }
 
-    func startChallenge(_ target: MetsMatchPlayer, practice: Bool) {
+    func startChallenge(_ target: MetsMatchPlayer, practice: Bool, shared: Bool) {
         guard !busy else { return }
+        if shared && !competition.isJoined {
+            matchError = "Join the competition from Leaderboards to take a turn."
+            return
+        }
         lastBoardReferenceID = target.id
         lastBoardPractice = practice
+        lastBoardCompetition = shared
         challengeTarget = target
+        competitionRound = shared
         switchInput(practice ? .filmRoom : .camera)
     }
 
     func endChallenge() {
         guard !busy else { return }
         challengeTarget = nil
+        competitionRound = false
         challengeTurn = nil
     }
 
@@ -274,8 +290,16 @@ final class BenchmarkModel: ObservableObject {
         capture.setExposure(cameraExposure)
     }
 
+    func applyCameraProfile() {
+        guard !busy else { return }
+        cameraSide = standings.currentParticipant?.cameraSide(fallback: cameraSide) ?? cameraSide
+    }
+
     func setHitterSide(_ side: String) {
         guard !busy, ["L", "R"].contains(side) else { return }
+        if let hand = standings.currentParticipant?.handedness, hand != .switchHitter, hand.rawValue != side { return }
+        do { try standings.rememberSwitchSide(side) }
+        catch { matchError = error.localizedDescription; return }
         cameraSide = side
         UserDefaults.standard.set(side, forKey: "swingCaptureSide")
     }
@@ -329,7 +353,10 @@ final class BenchmarkModel: ObservableObject {
     }
 
     func visibilityChanged(_ active: Bool) {
-        if active { cloudBackup.resume() }
+        if active {
+            cloudBackup.resume()
+            competition.resume()
+        }
         if !active && (busy || (completion != nil && !reported)) { backgrounded = true }
         if !active { cancelCameraCountdown() }
         if busy { return }
@@ -386,7 +413,8 @@ final class BenchmarkModel: ObservableObject {
                        let target = catalog.players.first(where: { $0.id == attempt.referenceID }),
                        let fan = standings.participants.first(where: { $0.id == attempt.participantID }) {
                         metCatalog = catalog
-                        challengeTurn = ChallengeTurn(target: target, participant: fan, practice: practice)
+                        challengeTurn = ChallengeTurn(target: target, participant: fan, practice: practice,
+                                                      competition: attempt.enteredCompetition == true)
                     }
                 }
                 completion = saved
@@ -441,8 +469,15 @@ final class BenchmarkModel: ObservableObject {
                 guard id == matchRequest, completion?.origin == swing.origin else { return }
                 if let turn {
                     guard let catalog = metCatalog else { throw BenchmarkFailure("Open the Mets leaderboard and try again.") }
-                    let attempt = try standings.record(swingID: swingID, participantID: turn.participant.id,
-                        referenceID: turn.target.id, versionID: catalog.versionID, match: result, practice: turn.practice)
+                    let attempt: ChallengeAttempt
+                    if let saved = standings.attempt(for: swingID) {
+                        attempt = saved
+                    } else {
+                        attempt = try standings.record(swingID: swingID, participantID: turn.participant.id,
+                            referenceID: turn.target.id, versionID: catalog.versionID, match: result,
+                            practice: turn.practice, competition: turn.competition)
+                        if turn.competition { competition.enqueue(attempt: attempt, nickname: turn.participant.name) }
+                    }
                     scoredChallenge = ScoredMetChallenge(target: turn.target, participant: turn.participant,
                                                         attempt: attempt, practice: turn.practice)
                 }
@@ -505,7 +540,8 @@ final class BenchmarkModel: ObservableObject {
                 matchError = "Choose who’s up before starting this challenge."
                 return
             }
-            challengeTurn = ChallengeTurn(target: target, participant: fan, practice: mode == "sample")
+            challengeTurn = ChallengeTurn(target: target, participant: fan, practice: mode == "sample",
+                                          competition: competitionRound)
         }
         preview?.pause()
         busy = true; playing = false; completion = nil; reported = false
@@ -516,6 +552,8 @@ final class BenchmarkModel: ObservableObject {
         backgrounded = UIApplication.shared.applicationState != .active
         time = 0; report = ""; runID = UUID(); thermalStart = ProcessInfo.processInfo.thermalState.rawValue
         let id = runID, count = sample?.frameCount ?? frameCount, engine = pipeline, liveSide = cameraSide
+        let capturedNickname = mode == "camera" ?
+            (standings.currentParticipant?.name ?? UserDefaults.standard.string(forKey: "swingMatchUsername") ?? "") : nil
         let capturedAt = Date()
         cloudBackup.setProcessing(true)
         Task {
@@ -591,7 +629,10 @@ final class BenchmarkModel: ObservableObject {
                     return try engine.video(url: url, count: count, side: side,
                                             capture: input, sample: sample, onProgress: update)
                 }
-                if mode == "camera" { result.metrics["detector_constructor_load_seconds"] = initialLoad }
+                if mode == "camera" {
+                    result.metrics["detector_constructor_load_seconds"] = initialLoad
+                    result.capturedNickname = capturedNickname
+                }
                 if let ended = samplePlaybackEnd, let elapsed = result.metrics["input_to_reconstruction_seconds"] {
                     result.metrics["sample_playback_end_to_reconstruction_seconds"] = result.origin + elapsed - ended
                 }
@@ -707,7 +748,7 @@ final class BenchmarkModel: ObservableObject {
             payload["sampleVideoSHA256"] = sample.sha256
             payload["sampleBattingSide"] = sample.side
         }
-        if completion.mode == "live-camera-end-of-input" { payload["cameraBattingSide"] = cameraSide }
+        if completion.mode == "live-camera-end-of-input" { payload["cameraBattingSide"] = completion.battingSide }
         do {
             let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("OpenSide")
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -796,11 +837,14 @@ struct BenchmarkScreen: View {
                     FavoriteMetComparison(motion: entry.swing.motion, battingSide: entry.swing.battingSide,
                         target: challenge.target, targetScore: challenge.attempt.cosine, overall: entry.match,
                         username: challenge.participant.name, personalBest: standing?.best.cosine, rank: standing?.rank,
+                        competition: model.competition, sharedAttempt: challenge.attempt.enteredCompetition == true ? challenge.attempt : nil,
                         onBack: {
                             model.lastBoardReferenceID = challenge.target.id
                             model.lastBoardPractice = challenge.practice
+                            model.lastBoardCompetition = challenge.attempt.enteredCompetition == true
                             model.switchInput(model.inputMode == .library ? .library : .leaderboards)
-                        }, onRetry: { model.startChallenge(challenge.target, practice: challenge.practice) },
+                        }, onRetry: { model.startChallenge(challenge.target, practice: challenge.practice,
+                                                          shared: challenge.attempt.enteredCompetition == true) },
                         isPractice: challenge.practice, onFirst3D: { presented, submitted, callback, rig in
                             model.firstPresented(presented, submitted: submitted, callback: callback,
                                                  origin: entry.swing.origin, rig: rig)
@@ -808,7 +852,7 @@ struct BenchmarkScreen: View {
                         .onAppear { model.awaitFirst3DFrame(origin: entry.swing.origin) }
                 } else {
                     MatchReelView(motion: entry.swing.motion, battingSide: entry.swing.battingSide,
-                                  match: entry.match, username: swingMatchUsername,
+                                  match: entry.match, username: entry.swing.capturedNickname ?? swingMatchUsername,
                                   onBack: model.returnToSoloReplay, onComplete: model.completeMatch)
                 }
             } else {
@@ -816,7 +860,8 @@ struct BenchmarkScreen: View {
                     if let reason = model.challengeRetakeReason, let target = model.challengeTarget {
                         Text("Take another swing").font(.title2.bold())
                         Text(reason)
-                        Button("Try again") { model.startChallenge(target, practice: model.inputMode == .filmRoom) }
+                        Button("Try again") { model.startChallenge(target, practice: model.inputMode == .filmRoom,
+                                                                   shared: model.competitionRound) }
                             .buttonStyle(.borderedProminent)
                         Button("Leaderboard") { model.switchInput(.leaderboards) }
                     } else if let error = model.matchError {
@@ -857,10 +902,11 @@ struct BenchmarkScreen: View {
                 Group {
                     if model.inputMode == .leaderboards {
                         if let catalog = model.metCatalog {
-                            FavoriteMetBoard(library: catalog, store: model.standings,
+                            FavoriteMetBoard(library: catalog, store: model.standings, competition: model.competition,
                                 initialReferenceID: model.lastBoardReferenceID, practice: model.lastBoardPractice,
-                                onChallenge: { player, practice in
-                                    model.startChallenge(player, practice: practice)
+                                shared: model.lastBoardCompetition,
+                                onChallenge: { player, practice, shared in
+                                    model.startChallenge(player, practice: practice, shared: shared)
                                 }).padding(.trailing, 64)
                         } else if let error = model.catalogError {
                             VStack { Text(error); Button("Retry", action: model.loadMetCatalog) }
@@ -910,11 +956,16 @@ struct BenchmarkScreen: View {
                 NavigationStack {
                     List {
                         Section("On this iPhone") {
-                            Text("Camera footage, tracking and player matching are processed on this iPhone. Library keeps camera videos and processed swings for replay. Your display name and timing reports stay on this iPhone.")
+                            Text("This iPhone tracks and matches your swing. Library saves the replay. Local player profiles and timing reports are stored on this device.")
+                        }
+                        if model.competition.isConfigured {
+                            Section("Competition") {
+                                Text("When you play a Competition round, other phones in the room can see your nickname, best score and rank for that Met. Private Mets storage keeps your random player ID, nickname and score. Your video and skeleton stay out of the leaderboard.")
+                            }
                         }
                         if model.cloudBackup.bucket != nil {
                             Section("Mets staff backup") {
-                                Text("Every new camera recording is queued for backup, including swings that cannot be tracked. Once this iPhone is paired and online, the app sends the original video and random clip and device identifiers to private Mets storage. Film Room clips, tracking and match results stay on this iPhone. For a deletion request, contact bhansen@nymets.com with the clip’s date or reference.")
+                                Text("Every new camera recording is queued for backup, including swings that cannot be tracked. Once this iPhone is paired and online, camera backup sends the original video and random clip and device identifiers to private Mets storage. For a deletion request, contact bhansen@nymets.com with the clip’s date or reference.")
                             }
                         }
                         Section("TestFlight feedback") {
@@ -990,10 +1041,23 @@ struct BenchmarkScreen: View {
             if !model.busy && model.cameraCue == nil {
                 VStack(alignment: .leading, spacing: 6) {
                     challengeBanner
-                    CameraHitterSideControl(side: model.cameraSide, select: model.setHitterSide)
+                    HStack(spacing: 6) {
+                        if model.challengeTarget == nil {
+                            ChallengeParticipantPicker(store: model.standings, onSelection: model.applyCameraProfile)
+                                .background(.black.opacity(0.82), in: Capsule())
+                        }
+                        if let hand = model.standings.currentParticipant?.handedness, hand != .switchHitter {
+                            Text(model.cameraSide == "L" ? "LHH" : "RHH").font(.caption.bold())
+                                .padding(.horizontal, 11).frame(minHeight: 40)
+                                .background(.black.opacity(0.82), in: Capsule())
+                                .accessibilityIdentifier("captureProfileSide")
+                        } else {
+                            CameraHitterSideControl(side: model.cameraSide, select: model.setHitterSide)
+                        }
+                    }
                 }
                     .padding(.leading, 12)
-                    .padding(.top, model.challengeTarget == nil ? 54 : 8)
+                    .padding(.top, 54)
             }
         }
     }
@@ -1036,7 +1100,10 @@ struct BenchmarkScreen: View {
             HStack(spacing: 12) {
                 Label("\(target.name) · \(target.side)", systemImage: "trophy.fill")
                     .font(.subheadline.bold())
-                ChallengeParticipantPicker(store: model.standings)
+                if model.competitionRound {
+                    Text("Competition").font(.caption.bold()).foregroundStyle(Color.cyan)
+                }
+                ChallengeParticipantPicker(store: model.standings, onSelection: model.applyCameraProfile)
                 Button {
                     model.endChallenge()
                 } label: {

@@ -25,6 +25,8 @@ targets:
       - FavoriteMetChallenge.swift
       - FavoriteMetTrackingQuality.swift
       - FavoriteMetChallengeTests.swift
+      - FavoriteMetCompetition.swift
+      - FavoriteMetCompetitionTests.swift
       - FavoriteMetUITests.swift
     settings:
       base:
@@ -44,3 +46,4 @@ schemes:
       environmentVariables:
         MATCH_TEST_APP_ID: "${MATCH_TEST_APP_ID}"
         MATCH_TEST_INPUT: "${MATCH_TEST_INPUT}"
+        COMPETITION_TEST_WRITES: "${COMPETITION_TEST_WRITES}"

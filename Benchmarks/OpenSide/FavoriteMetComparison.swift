@@ -11,6 +11,8 @@ struct FavoriteMetComparison: View {
     let username: String
     let personalBest: Double?
     let rank: Int?
+    @ObservedObject var competition: FavoriteMetCompetition
+    let sharedAttempt: ChallengeAttempt?
     let onBack: () -> Void
     let onRetry: () -> Void
     var isPractice = false
@@ -41,7 +43,9 @@ struct FavoriteMetComparison: View {
                     .font(.system(size: 27, weight: .heavy, design: .rounded)).foregroundStyle(blue)
                     .accessibilityIdentifier("favoriteTargetPercent")
                 Spacer(minLength: 4)
-                if let personalBest, let rank {
+                if let sharedAttempt {
+                    competitionStanding(sharedAttempt)
+                } else if let personalBest, let rank {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text("Personal best \(Int((personalBest * 100).rounded()))%")
                             .font(.subheadline.bold())
@@ -86,6 +90,25 @@ struct FavoriteMetComparison: View {
         .onAppear {
             if let url = target.portraitURL { portrait = UIImage(contentsOfFile: url.path) }
         }
+        .task(id: sharedAttempt?.swingID) {
+            guard let attempt = sharedAttempt, competition.isJoined else { return }
+            await competition.refresh(referenceID: attempt.referenceID, versionID: attempt.versionID)
+        }
+    }
+
+    private func competitionStanding(_ attempt: ChallengeAttempt) -> some View {
+        let standing = competition.rows(for: attempt.referenceID, versionID: attempt.versionID)
+            .first { $0.participantID == attempt.participantID }
+        return VStack(alignment: .trailing, spacing: 2) {
+            if let standing, standing.score >= attempt.cosine {
+                Text("Best \(standing.percent)%").font(.subheadline.bold())
+                Text("#\(standing.rank) in competition").font(.caption2).foregroundStyle(.secondary)
+            } else {
+                Text("Competition").font(.subheadline.bold())
+                Text(competition.isJoined ? (competition.status ?? "Updating standings…") : "Join from Leaderboards")
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+            }
+        }.accessibilityIdentifier("favoriteCompetitionStanding")
     }
 }
 

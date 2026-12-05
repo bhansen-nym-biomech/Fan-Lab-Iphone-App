@@ -10,6 +10,7 @@ enum SavedReelSwing {
         let replayBattingSide: String
         let outputPoses: Int
         let frameCount: Int
+        let runID: UUID?
         let motionSHA256: String?
     }
 
@@ -41,7 +42,8 @@ enum SavedReelSwing {
         }
         let result = BenchmarkCompletion(motion: motion, origin: CACurrentMediaTime(), metrics: [:],
                                          frameCount: receipt.frameCount, mode: receipt.mode, warmth: "saved-reconstruction",
-                                         source: receipt.source, battingSide: receipt.replayBattingSide)
+                                         source: receipt.source, battingSide: receipt.replayBattingSide,
+                                         capturedNickname: receipt.runID.flatMap { SwingLibrary.capturedNickname(for: $0) })
         return (result, receipt.mode == "live-camera-end-of-input" ? .camera : .filmRoom)
     }
 }

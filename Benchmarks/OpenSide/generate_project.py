@@ -177,7 +177,8 @@ def array(values: list[str]) -> str:
 
 def write_project(output: Path, sources: list[Path], resources: list[Path], models: list[Path],
                   testflight: bool, build_number: int, bundle_id: str, bat_batch_size: int = 1,
-                  capture_bucket: str | None = None, capture_broker: str | None = None) -> None:
+                  capture_bucket: str | None = None, capture_broker: str | None = None,
+                  competition_origin: str | None = None) -> None:
     objects: dict[str, str] = {}
 
     def uid(key: str) -> str:
@@ -284,6 +285,8 @@ def write_project(output: Path, sources: list[Path], resources: list[Path], mode
         info["NSCameraUsageDescription"] = "Record swings for on-device replay. Original camera videos are automatically backed up to private Mets staff storage."
     if capture_broker:
         info["MetsMocapCaptureBroker"] = capture_broker
+    if competition_origin:
+        info["MetsMocapCompetitionOrigin"] = competition_origin
     (output / "Info.plist").write_bytes(plistlib.dumps(info))
 
 
@@ -317,6 +320,7 @@ def main() -> None:
     parser.add_argument("--build-number", type=int, help="Positive CFBundleVersion (default 10 for local builds, 11 for the beta)")
     parser.add_argument("--capture-bucket", help="Private Cloud Storage bucket for optional camera uploads")
     parser.add_argument("--capture-broker", help="Pinned HTTPS origin for staff-issued device enrollments")
+    parser.add_argument("--competition-origin", help="Pinned Cloud Run HTTPS origin for the optional shared leaderboard")
     parser.add_argument("--redshift-cpu-only", action="store_true",
                         help="Use CPU for the 3D model on phones where the dynamic Metal graph aborts")
     body_precision = parser.add_mutually_exclusive_group()
@@ -337,6 +341,8 @@ def main() -> None:
         parser.error("--capture-bucket must be a bucket name containing lowercase letters, numbers or hyphens")
     if args.capture_broker and (not args.capture_bucket or not re.fullmatch(r"https://[a-z0-9][a-z0-9.-]*\.run\.app", args.capture_broker)):
         parser.error("--capture-broker requires --capture-bucket and an HTTPS Cloud Run service origin")
+    if args.competition_origin and not re.fullmatch(r"https://[a-z0-9][a-z0-9.-]*\.run\.app", args.competition_origin):
+        parser.error("--competition-origin must be an HTTPS Cloud Run service origin")
     if args.testflight and args.video:
         parser.error("--testflight excludes the standalone --video benchmark input")
     if args.app_icon and not args.testflight:
@@ -452,6 +458,15 @@ def main() -> None:
                 shutil.copytree(source, target, dirs_exist_ok=True)
             else:
                 shutil.copyfile(source, target)
+                if relative == "PrivacyInfo.xcprivacy" and args.competition_origin:
+                    privacy = plistlib.loads(target.read_bytes())
+                    for category in ("NSPrivacyCollectedDataTypeUserID", "NSPrivacyCollectedDataTypeGameplayContent"):
+                        privacy["NSPrivacyCollectedDataTypes"].append({
+                            "NSPrivacyCollectedDataType": category, "NSPrivacyCollectedDataTypeLinked": True,
+                            "NSPrivacyCollectedDataTypeTracking": False,
+                            "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"],
+                        })
+                    target.write_bytes(plistlib.dumps(privacy))
             resources.append(target)
         if args.app_icon:
             icon = args.app_icon.expanduser().resolve(strict=True)
@@ -566,7 +581,7 @@ def main() -> None:
     config_path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n")
     resources.append(config_path)
     write_project(output, sources, resources, models, args.testflight, build_number, bundle_id, args.bat_batch_size,
-                  args.capture_bucket, args.capture_broker)
+                  args.capture_bucket, args.capture_broker, args.competition_origin)
     print(f"Verified {len(entries)} package files; manifest SHA256 {manifest_hash}")
     print(output / (NAME + ".xcodeproj"))
 

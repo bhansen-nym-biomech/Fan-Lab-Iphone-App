@@ -36,6 +36,7 @@ cp "$here/ComparisonTests.swift" "$here/FilmRoomReplayTests.swift" "$here/TestHo
 cp "$here/../LiveSwingMovieWriter.swift" "$here/LiveSwingMovieWriterTests.swift" "$output/"
 cp "$here/../FavoriteMetChallenge.swift" "$here/FavoriteMetChallengeTests.swift" "$here/FavoriteMetUITests.swift" "$output/"
 cp "$here/../FavoriteMetTrackingQuality.swift" "$output/"
+cp "$here/../FavoriteMetCompetition.swift" "$here/FavoriteMetCompetitionTests.swift" "$output/"
 xcodegen generate --spec "$here/project.yml" --project-root "$output" --project "$output" --quiet
 xcodebuild test -project "$output/SwingMatchUITests.xcodeproj" -scheme SwingMatchUITests \
     -destination "platform=iOS Simulator,id=$simulator" -parallel-testing-enabled NO \

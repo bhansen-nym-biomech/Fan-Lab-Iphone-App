@@ -41,6 +41,8 @@ The generator verifies the model and rig manifests and checks that the roster em
 
 To enable staff backup, add `--capture-bucket "$CAPTURE_BUCKET"` to the generator using the private capture bucket. A build with device enrollment also takes `--capture-broker "$CAPTURE_BROKER"` for the deployed HTTPS origin. Supply tester access files separately through a private channel. Access files never belong in the app bundle.
 
+For shared leaderboards, pass `--competition-origin "$COMPETITION_ORIGIN"` to the generator and `--require-competition "$COMPETITION_ORIGIN"` to the archive checker. Only the HTTPS service address ships in the app. Give participants the room code privately.
+
 This build includes the hitter detector, RTMPose-L, bat detector and Redshift checkpoint 28,720. The full matching build includes the private roster averages, portraits, rig meshes and Mets graphics. The beta opens on Camera. Film Room reads the bundled catalog and runs the selected clip through the on-device reconstruction and Swing Match models. The archive checker verifies the catalog and every clip checksum and rejects unrelated footage and field validation files. Permission prompts cover camera capture and landscape orientation. Library saves camera recordings and processed swings on-device. In builds configured for staff backup, new camera recordings queue automatically and upload after the phone is paired. Files sharing is off in the beta.
 
 The archive includes the handoff's Ultralytics AGPL-3.0 notice for the two R2 detectors, the MMPose Apache-2.0 text and the RTMPose checkpoint notice. The upstream weight archive supplied no separate weight license. Confirm with the Mets model and content owners which invited audience can receive these weights, player imagery, roster averages and meshes. [Model rights and licensing](https://www.ultralytics.com/license)
@@ -54,6 +56,8 @@ The archive includes the handoff's Ultralytics AGPL-3.0 notice for the two R2 de
 5. Once the model and content owners clear the invited audience, create an **External Testing** group, select that same build and submit it for TestFlight App Review. Keep public invitation links disabled. After approval, invite recipients by email. They install Apple's TestFlight app on their iPhones and accept the invitation. They do not need a paid developer membership or an App Store Connect user role. Membership and public App Store availability are separate. [External TestFlight testing](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers)
 
 ### What to Test
+
+On Capture, tap **Who’s up?** to add or switch players and set their batting side. In **Leaderboards**, pick a Met and open **Competition** to join a room. On two phones, play the same Met and batting-side board in **Practice** or **Live** and check that both nicknames and scores appear.
 
 To try a sample, open **Film Room → Choose a clip**. Select **Bruin**, turn on **Swing Match** and tap **Run sample swing**. Watch the progress bars advance through the match reveal and previews. Check that the final comparison shows you on the left and the matched hitter on the right. Tap **3D overlay** on the divider, then **Side by side** in the lower left. Try **Back** to revisit a stage. After one full pass of the final side-by-side view, tap **Complete** to return to your results.
 

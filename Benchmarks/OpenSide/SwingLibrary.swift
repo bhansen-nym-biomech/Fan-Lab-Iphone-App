@@ -17,6 +17,7 @@ enum SwingLibrary {
         let packageRelease: String
         let sampleID: String?
         let sampleSHA256: String?
+        var capturedNickname: String?
         fileprivate let sourceFile: String
         fileprivate let schemaVersion: Int
     }
@@ -88,7 +89,8 @@ enum SwingLibrary {
         let entry = Entry(id: id, capturedAt: capturedAt, title: sample?.title ?? "Camera swing",
                           battingSide: swing.battingSide, source: source, frameCount: swing.frameCount,
                           duration: replay.duration, hasVideo: true, packageRelease: packageRelease, sampleID: sample?.id,
-                          sampleSHA256: sample?.sha256, sourceFile: swing.source, schemaVersion: 1)
+                          sampleSHA256: sample?.sha256, capturedNickname: source == .camera ? swing.capturedNickname : nil,
+                          sourceFile: swing.source, schemaVersion: 1)
         if source == .camera { _ = try preserveCameraMovie(id: id, from: replay.url, directory: directory) }
         return try publish(entry, directory: directory) { staged in
             let encoder = JSONEncoder()
@@ -154,6 +156,11 @@ enum SwingLibrary {
     static func cameraMovieURL(for entry: Entry, directory: URL = SwingLibrary.directory) -> URL? {
         guard entry.source == .camera, entry.hasVideo else { return nil }
         return cameraMovieURL(id: entry.id, directory: directory)
+    }
+
+    static func capturedNickname(for id: UUID) -> String? {
+        let folder = directory.appendingPathComponent(id.uuidString, isDirectory: true)
+        return (try? readEntry(in: folder, expectedID: id))?.capturedNickname
     }
 
     /// Older builds kept one verified motion and a receipt. They did not retain camera video or 2D observations.
@@ -226,7 +233,8 @@ enum SwingLibrary {
         }
         return BenchmarkCompletion(motion: motion, origin: CACurrentMediaTime(), metrics: [:],
             frameCount: stored.frameCount, mode: stored.source == .camera ? "live-camera-end-of-input" : "saved-video-postcapture-proxy",
-            warmth: "saved-reconstruction", source: stored.sourceFile, battingSide: stored.battingSide, videoReplay: replay)
+            warmth: "saved-reconstruction", source: stored.sourceFile, battingSide: stored.battingSide,
+            videoReplay: replay, capturedNickname: stored.capturedNickname)
     }
 
     private static func readEntry(in folder: URL, expectedID: UUID) throws -> Entry {

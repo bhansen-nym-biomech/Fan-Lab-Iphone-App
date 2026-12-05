@@ -166,13 +166,15 @@ struct MetsMatchLibrary {
 extension FavoriteMetStandings {
     @discardableResult
     func record(swingID: UUID, participantID: UUID, referenceID: String,
-                versionID: String, match: MetsMatchResult, practice: Bool = false) throws -> ChallengeAttempt {
+                versionID: String, match: MetsMatchResult, practice: Bool = false,
+                competition: Bool = false) throws -> ChallengeAttempt {
         guard versionID == match.versionID, let score = match.cosine(for: referenceID) else {
             throw BenchmarkFailure("This batting-side reference is unavailable for scoring.")
         }
         let boardVersion = MetsMatchLibrary.boardVersion(versionID: versionID, practice: practice)
         return try record(ChallengeAttempt(swingID: swingID, participantID: participantID,
                                            referenceID: referenceID, versionID: boardVersion, cosine: score,
-                                           closestReferenceID: match.winner.id, closestCosine: match.cosine))
+                                           closestReferenceID: match.winner.id, closestCosine: match.cosine,
+                                           enteredCompetition: competition ? true : nil))
     }
 }

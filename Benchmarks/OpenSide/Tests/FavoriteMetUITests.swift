@@ -8,6 +8,8 @@ final class FavoriteMetUITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         openLindorBoard(app)
+        let local = app.segmentedControls["competitionBoardScope"].buttons["On this phone"]
+        if local.exists && !local.isSelected { local.tap() }
         app.buttons["challengeSide-R"].tap()
         app.buttons["challengeStudy"].tap()
         let study = app.sliders["challengeStudyScrubber"]
@@ -77,6 +79,98 @@ final class FavoriteMetUITests: XCTestCase {
         XCTAssertEqual(reopened.label, secondScore)
     }
 
+    // Run in sequence on two dedicated, paired simulators. Default test runs never post scores.
+    func testCompetitionDeviceOnePostsPracticeScore() throws {
+        let app = try enterCompetition()
+        try postPracticeScore("Cedar", hand: "L", clip: "Jack", in: app)
+        capture("Device one · Cedar practice score")
+    }
+
+    func testCompetitionDeviceTwoReadsAndPostsPracticeScore() throws {
+        let app = try enterCompetition()
+        XCTAssertTrue(sharedStanding("Cedar", app).waitForExistence(timeout: 25))
+        try postPracticeScore("Maple", hand: "R", clip: "Bruin", in: app)
+        XCTAssertTrue(sharedStanding("Cedar", app).exists)
+        capture("Device two · shared competition")
+        app.segmentedControls["challengeBoardType"].buttons["Live"].tap()
+        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Standings available"),
+                                                object: app.buttons["competitionRefresh"])
+        XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 25), .completed)
+        XCTAssertFalse(sharedStanding("Cedar", app).exists)
+        XCTAssertFalse(sharedStanding("Maple", app).exists)
+        app.segmentedControls["competitionBoardScope"].buttons["On this phone"].tap()
+        selectPractice(app)
+        XCTAssertFalse(standing("Cedar", app).exists)
+        XCTAssertTrue(standing("Maple", app).exists)
+        app.buttons["cameraModeButton"].tap()
+        assertCaptureProfile("Maple", hand: "RHH", app)
+    }
+
+    func testCompetitionDeviceOneRefreshesAfterSecondDevice() throws {
+        let app = try enterCompetition()
+        app.buttons["competitionRefresh"].tap()
+        XCTAssertTrue(sharedStanding("Cedar", app).waitForExistence(timeout: 25))
+        XCTAssertTrue(sharedStanding("Maple", app).waitForExistence(timeout: 25))
+        capture("Device one · shared competition")
+        app.segmentedControls["competitionBoardScope"].buttons["On this phone"].tap()
+        XCTAssertTrue(standing("Cedar", app).exists)
+        XCTAssertFalse(standing("Maple", app).exists)
+        app.segmentedControls["competitionBoardScope"].buttons["Competition"].tap()
+        app.buttons["cameraModeButton"].tap()
+        assertCaptureProfile("Cedar", hand: "LHH", app)
+        selectParticipant("Switch Demo", app, hand: "S")
+        let quickR = app.buttons["captureQuickRHH"]
+        XCTAssertTrue(quickR.waitForExistence(timeout: 8))
+        quickR.tap()
+        XCTAssertTrue(quickR.isSelected)
+        selectParticipant("Cedar", app, hand: "L")
+        assertCaptureProfile("Cedar", hand: "LHH", app)
+    }
+
+    private func enterCompetition() throws -> XCUIApplication {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["COMPETITION_TEST_WRITES"] == "YES",
+                          "Use the paired demo simulators to exercise the shared competition.")
+        continueAfterFailure = false
+        let id = try XCTUnwrap(ProcessInfo.processInfo.environment["MATCH_TEST_APP_ID"])
+        let app = XCUIApplication(bundleIdentifier: id)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        openLindorBoard(app)
+        app.buttons["challengeSide-R"].tap()
+        selectPractice(app)
+        let shared = app.segmentedControls["competitionBoardScope"].buttons["Competition"]
+        XCTAssertTrue(shared.waitForExistence(timeout: 8))
+        if !shared.isSelected { shared.tap() }
+        XCTAssertTrue(app.buttons["competitionRefresh"].waitForExistence(timeout: 15),
+                      "Pair this simulator with the demo competition before running the test.")
+        return app
+    }
+
+    private func postPracticeScore(_ nickname: String, hand: String, clip: String, in app: XCUIApplication) throws {
+        selectParticipant(nickname, app, hand: hand)
+        app.buttons["challengeStart"].tap()
+        let score = try process(clip, app)
+        XCTAssertTrue(app.descendants(matching: .any)["favoriteCompetitionStanding"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["matchStoryBack"].tap()
+        let standing = sharedStanding(nickname, app)
+        XCTAssertTrue(standing.waitForExistence(timeout: 25))
+        XCTAssertTrue(standing.label.contains(score.replacingOccurrences(of: "%", with: "") + " percent"))
+    }
+
+    private func assertCaptureProfile(_ nickname: String, hand: String, _ app: XCUIApplication) {
+        let picker = app.buttons["challengeParticipantPicker"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        XCTAssertTrue(picker.label.contains(nickname))
+        let side = app.descendants(matching: .any)["captureProfileSide"].firstMatch
+        XCTAssertTrue(side.waitForExistence(timeout: 8))
+        XCTAssertTrue(side.label.contains(hand))
+    }
+
+    private func sharedStanding(_ nickname: String, _ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH 'competitionStanding-' AND label CONTAINS %@", nickname)).firstMatch
+    }
+
     private func openLindorBoard(_ app: XCUIApplication) {
         let boards = app.buttons["favoriteMetBoardsButton"]
         XCTAssertTrue(boards.waitForExistence(timeout: 12))
@@ -98,7 +192,7 @@ final class FavoriteMetUITests: XCTestCase {
         if !practice.isSelected { practice.tap() }
     }
 
-    private func selectParticipant(_ nickname: String, _ app: XCUIApplication) {
+    private func selectParticipant(_ nickname: String, _ app: XCUIApplication, hand: String = "R") {
         let picker = app.buttons["challengeParticipantPicker"]
         XCTAssertTrue(picker.waitForExistence(timeout: 10))
         picker.tap()
@@ -109,11 +203,15 @@ final class FavoriteMetUITests: XCTestCase {
             // UIKit may expose a SwiftUI menu item by its title.
             let add = app.buttons["challengeNewParticipant"]
             (add.exists ? add : app.buttons["Add player"]).tap()
-            let field = app.alerts.textFields.firstMatch
+            let field = app.textFields["challengeNickname"]
             XCTAssertTrue(field.waitForExistence(timeout: 5))
             field.tap()
-            field.typeText(nickname)
-            app.alerts.buttons["Use nickname"].tap()
+            field.typeText(nickname + "\n")
+        }
+        let chooseHand = app.buttons["challengeHand-" + hand]
+        if chooseHand.exists {
+            chooseHand.tap()
+            app.buttons["challengeSavePlayer"].tap()
         }
         XCTAssertTrue(picker.label.contains(nickname))
     }

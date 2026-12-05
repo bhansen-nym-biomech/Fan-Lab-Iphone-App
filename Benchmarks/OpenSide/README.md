@@ -23,6 +23,10 @@ In landscape, tap the trophy to open **Leaderboards**. Pick a Met and a batting 
 
 The challenge result opens paused against the chosen Met. Scrub, switch between side by side and overlay, or compare with the closest Met overall. **Try again** keeps the target selected. Reopen a scored attempt from Library to return to its comparison. To open directly on the roster in a simulator build with matching assets, launch with `-leaderboards`.
 
+On **Capture**, tap the player name or **Who’s up?** to switch hitters or add a nickname. Choose **Left**, **Right**, or **Switch** when adding a player. Capture uses that profile’s batting side. Switch hitters can choose LHH or RHH for the take. Film Room uses the selected clip’s recorded side.
+
+To play across devices, open **Leaderboards → Competition**, enter the private room code, select **Live** or **Practice**, then tap **Try to match**. Other phones in the room see your nickname and best score for that Met and reference side. From **On this phone** you can keep playing locally. [Cloud setup and device pairing](CompetitionStorage/README.md)
+
 ## Generate
 
 The default serial pipeline uses the seven-channel bat model for score, tip and knob. It refreshes hitter localization every third frame and uses the mixed-precision RTMPose-L body model. Follow the [model staging instructions](TESTFLIGHT.md#prepare-the-archive) before generating the project. To reproduce the earlier full-rate, FP32 body configuration, pass `--hitter-locator-stride 1 --fp32-body`.

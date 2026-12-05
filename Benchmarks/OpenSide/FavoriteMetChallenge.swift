@@ -1,9 +1,32 @@
 import Combine
 import Foundation
 
+enum HitterHandedness: String, Codable, CaseIterable {
+    case left = "L", right = "R", switchHitter = "S"
+
+    var title: String {
+        switch self {
+        case .left: "Left"
+        case .right: "Right"
+        case .switchHitter: "Switch"
+        }
+    }
+}
+
 struct ChallengeParticipant: Codable, Equatable, Identifiable {
     let id: UUID
     let name: String
+    var handedness: HitterHandedness?
+    var lastSwitchSide: String?
+
+    func cameraSide(fallback: String) -> String {
+        switch handedness {
+        case .left: "L"
+        case .right: "R"
+        case .switchHitter: lastSwitchSide ?? fallback
+        case nil: fallback
+        }
+    }
 }
 
 struct ChallengeAttempt: Codable, Equatable {
@@ -14,6 +37,8 @@ struct ChallengeAttempt: Codable, Equatable {
     let cosine: Double
     let closestReferenceID: String
     let closestCosine: Double
+    // Older attempts and on-phone rounds have no competition entry.
+    var enteredCompetition: Bool? = nil
 
     var percent: Int { Int((100 * cosine).rounded()) }
 
@@ -75,21 +100,34 @@ final class FavoriteMetStandings: ObservableObject {
     }
 
     @discardableResult
-    func select(name: String) throws -> ChallengeParticipant {
+    func select(name: String, handedness: HitterHandedness? = nil) throws -> ChallengeParticipant {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw BenchmarkFailure("Enter a nickname to take a turn.") }
         var next = snapshot
         let participant: ChallengeParticipant
-        if let existing = participants.first(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
-            participant = existing
-            if snapshot.currentID == existing.id { return existing }
+        if let index = next.participants.firstIndex(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+            if let handedness { next.participants[index].handedness = handedness }
+            participant = next.participants[index]
+            if snapshot.currentID == participant.id, snapshot.participants[index] == participant { return participant }
         } else {
-            participant = ChallengeParticipant(id: UUID(), name: trimmed)
+            guard let handedness else { throw BenchmarkFailure("Choose Left, Right or Switch for this player.") }
+            guard trimmed.unicodeScalars.count <= 40, !trimmed.unicodeScalars.contains(where: {
+                CharacterSet.controlCharacters.contains($0)
+            }) else { throw BenchmarkFailure("Use a nickname of up to 40 characters on one line.") }
+            participant = ChallengeParticipant(id: UUID(), name: trimmed, handedness: handedness)
             next.participants.append(participant)
         }
         next.currentID = participant.id
         try persist(next)
         return participant
+    }
+
+    func rememberSwitchSide(_ side: String) throws {
+        guard side == "L" || side == "R", let current = currentParticipant, current.handedness == .switchHitter,
+              current.lastSwitchSide != side, let index = participants.firstIndex(where: { $0.id == current.id }) else { return }
+        var next = snapshot
+        next.participants[index].lastSwitchSide = side
+        try persist(next)
     }
 
     func attempt(for swingID: UUID) -> ChallengeAttempt? {
